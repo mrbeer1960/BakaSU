@@ -1294,20 +1294,24 @@ for _rel in ('values/colors.xml','values-night/colors.xml','values-v31/colors.xm
         _s=_s.replace('</resources>','    <color name="ic_splash_background">#FFF5F5F5</color>\n</resources>')
     open(_p,'w',encoding='utf-8').write(_s)
 
-_p=_os.path.join(_RES,'values/themes.xml')
-_s=open(_p,encoding='utf-8').read()
-_old='''    <style name="Theme.KernelSU.Starting" parent="Theme.SplashScreen">
-        <item name="postSplashScreenTheme">@style/Theme.KernelSU</item>
-    </style>'''
-_new='''    <style name="Theme.KernelSU.Starting" parent="Theme.SplashScreen">
+def _patch_starting(_rel):
+    _pp=_os.path.join(_RES,_rel)
+    if not _os.path.exists(_pp):
+        return
+    _ss=open(_pp,encoding='utf-8').read()
+    _main='''<style name="Theme.KernelSU.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@android:color/background_light</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_splash</item>
         <item name="windowSplashScreenAnimationDuration">500</item>
         <item name="postSplashScreenTheme">@style/Theme.KernelSU</item>
     </style>'''
-if _old in _s:
-    open(_p,'w',encoding='utf-8').write(_s.replace(_old,_new))
-    print('icon/splash theme ok')
-else:
-    print('WARN: Theme.KernelSU.Starting 未匹配')
+    if '<style name="Theme.KernelSU.Starting"' in _ss:
+        _ss=_re.sub(r'<style name="Theme\.KernelSU\.Starting"[^>]*>.*?</style>', _main, _ss, count=1, flags=_re.S)
+    _ss=_re.sub(r'(<style name="Theme\.KernelSU\.Starting\.Alt"[^>]*>.*?)<item name="windowSplashScreenAnimatedIcon">[^<]*</item>',
+                r'\g<1><item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_splash</item>', _ss, count=1, flags=_re.S)
+    open(_pp,'w',encoding='utf-8').write(_ss)
+
+for _rel in ('values/themes.xml','values-night/themes.xml'):
+    _patch_starting(_rel)
+print('icon/splash theme ok')
 print('icon/splash ok')
