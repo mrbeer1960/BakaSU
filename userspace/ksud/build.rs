@@ -11,6 +11,19 @@ const BOOTSTRAP_OBJECT: &str = "lkm_image_bootstrap.o";
 const PREPARED_BOOTSTRAP_OBJECT: &str = ".lkm_image_bootstrap.o";
 
 fn get_git_version() -> Result<(u32, String), std::io::Error> {
+    // 优先使用仓库根的 version.txt，让 ksud 内嵌版本与管理器 versionCode 保持一致。
+    if let Ok(v) = fs::read_to_string("../../version.txt") {
+        if let Ok(code) = v.trim().parse::<u32>() {
+            let name = String::from_utf8(
+                Command::new("git")
+                    .args(["describe", "--tags", "--always"])
+                    .output()?
+                    .stdout,
+            )
+            .map_err(|_| std::io::Error::other("Failed to parse git count"))?;
+            return Ok((code, name.trim_start_matches('v').to_string()));
+        }
+    }
     let output = Command::new("git")
         .args(["rev-list", "--count", "HEAD"])
         .output()?;
