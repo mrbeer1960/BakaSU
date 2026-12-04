@@ -148,7 +148,7 @@ def get_rich_message():
     if BRANCH != "main" and GITHUB_REF_TYPE != "tag":
         blocks.append(InputRichBlockParagraph(text=RichTextBold("⚠️⚠️DEV VERSION, PLEASE BACKUP BEFORE INSTALLATION⚠️⚠️")))
         blocks.append(InputRichBlockParagraph(text=RichTextBold("⚠️⚠️测试版，安装前请备份⚠️⚠️")))
-    return InputRichMessage(blocks=blocks, skip_entity_detection=True)
+    return InputRichMessage(blocks=blocks)
 
 def get_main_updated_message():
     return InputRichMessage(blocks=[InputRichBlockParagraph(text=line) for line in MAIN_UPDATED_MSG],
