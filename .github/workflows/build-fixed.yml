@@ -18,6 +18,7 @@ jobs:
           sed -i 's/LargeFlexibleTopAppBar(/CenterAlignedTopAppBar(/' app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt
           sed -i 's/padding.calculateTopPadding() + 12.dp/padding.calculateTopPadding() + 16.dp/' app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt
           sed -i 's/else -> "Built-in"/else -> "BUILT-IN（GKI2）"/' app/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt
+          sed -i 's/-> "LKM"/-> "LKM（GKI2）"/' app/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt
           sed -i 's/if (module.hasActionScript || module.hasWebUi) {/if (false) {/' app/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt
           sed -i 's/    iconSize: Dp = 24.dp,/    iconSize: Dp = 24.dp, contentSpacing: Dp = 8.dp,/' app/src/main/java/org/bakasu/bakasu/ui/component/settings/SettingsBaseWidget.kt
           sed -i 's/val spacing = 8.dp.roundToPx()/val spacing = contentSpacing.roundToPx()/' app/src/main/java/org/bakasu/bakasu/ui/component/settings/SettingsBaseWidget.kt
