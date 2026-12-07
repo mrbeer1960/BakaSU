@@ -1423,3 +1423,20 @@ _n = _n.replace('''    contentDescription: String = stringResource(id = R.string
         } else if (isGlassTopAppBarActive) {''', 1)
 open(_p_nav, 'w', encoding='utf-8').write(_n)
 print('app back transparent ok')
+
+
+# ===== 35306+: 模块操作输出页也透明返回按钮 + 左内边距 4dp =====
+_p_mao = 'app/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+_m = open(_p_mao, encoding='utf-8').read()
+_m = _m.replace('''            AppBackButton(
+                onClick = onBack,
+            )''', '''            AppBackButton(
+                onClick = onBack,
+                transparent = true,
+            )''', 1)
+_m = _m.replace('''        scrollBehavior = scrollBehavior,
+        navigationIcon = {''', '''        scrollBehavior = scrollBehavior,
+        leftInset = 4.dp,
+        navigationIcon = {''', 1)
+open(_p_mao, 'w', encoding='utf-8').write(_m)
+print('module action output ok')
