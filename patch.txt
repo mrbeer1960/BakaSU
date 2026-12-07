@@ -45,10 +45,20 @@ if old_icon in h:
 else:sys.exit('icon miss')
 p4=b+'/KernelFlash.kt'
 k4=open(p4).read()
+if 'import org.bakasu.bakasu.ui.screen.ModuleInstallProgressBar' not in k4:
+    k4=k4.replace('import org.bakasu.bakasu.R','import org.bakasu.bakasu.R\nimport org.bakasu.bakasu.ui.screen.ModuleInstallProgressBar',1)
 o4='''        onReboot = { viewModel.dispatch(KernelFlashUiAction.Reboot) },
     )'''
 n4='''        onReboot = { viewModel.dispatch(KernelFlashUiAction.Reboot) },
-        kernelCard = true,
+        headerContent = {
+            ModuleInstallProgressBar(
+                currentIndex = 1,
+                totalCount = 1,
+                currentModuleName = "AnyKernel3",
+                status = commonState.status,
+                failedModules = emptyList<String>(),
+            )
+        },
     )'''
 if o4 in k4:
     open(p4,'w').write(k4.replace(o4,n4,1));print('kf ok')
@@ -1564,67 +1574,12 @@ _f12 = _f12.replace('''        centerTitle = true,
 open(_pf12, 'w', encoding='utf-8').write(_f12)
 print('compact center for flash only ok')
 
-
-# ===== 刷写页卡片由页面自己绘制（AK3 固定 AnyKernel3 1/1）=====
-_pf13 = 'app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
-_f13 = open(_pf13, encoding='utf-8').read()
-if 'kernelCard: Boolean = false,' not in _f13:
-    _f13 = _f13.replace('    headerContent: (@Composable () -> Unit)? = null,\n', '    headerContent: (@Composable () -> Unit)? = null,\n    kernelCard: Boolean = false,\n', 1)
-if 'import org.bakasu.bakasu.ui.screen.ModuleInstallProgressBar' not in _f13:
-    _f13 = _f13.replace('import org.bakasu.bakasu.ui.viewmodel.FlashingStatus', 'import org.bakasu.bakasu.ui.screen.ModuleInstallProgressBar\nimport org.bakasu.bakasu.ui.viewmodel.FlashingStatus', 1)
-_f13 = _f13.replace("""            headerContent?.invoke()
-""", """            headerContent?.invoke()
-            if (kernelCard) {
-                ModuleInstallProgressBar(
-                    currentIndex = 1,
-                    totalCount = 1,
-                    currentModuleName = "AnyKernel3",
-                    status = state.status,
-                    failedModules = emptyList(),
-                )
-            }
-""", 1)
-open(_pf13, 'w', encoding='utf-8').write(_f13)
-print('kernel card ok')
-
-# ===== 单个模块安装也显示进度卡 =====
+# ===== 模块名为空时回退"系统模块"（官方为"模块"）=====
 _pf14 = 'app/src/main/java/org/bakasu/bakasu/ui/screen/Flash.kt'
 _f14 = open(_pf14, encoding='utf-8').read()
-_old14 = """            if (flashIt is FlashIt.FlashModules) {
-                ModuleInstallProgressBar(
-                    currentIndex = flashIt.currentIndex + 1,
-                    totalCount = flashIt.uris.size,
-                    currentModuleName = currentStatus.currentModuleName,
-                    status = flashUiState.flashingStatus,
-                    failedModules = currentStatus.failedModules,
-                )
-            }
-"""
-_new14 = """            if (flashIt is FlashIt.FlashModules) {
-                ModuleInstallProgressBar(
-                    currentIndex = flashIt.currentIndex + 1,
-                    totalCount = flashIt.uris.size,
-                    currentModuleName = currentStatus.currentModuleName,
-                    status = flashUiState.flashingStatus,
-                    failedModules = currentStatus.failedModules,
-                )
-            } else if (flashIt is FlashIt.FlashModule || flashIt is FlashIt.FlashModuleUpdate) {
-                ModuleInstallProgressBar(
-                    currentIndex = 1,
-                    totalCount = 1,
-                    currentModuleName = currentStatus.currentModuleName,
-                    status = flashUiState.flashingStatus,
-                    failedModules = currentStatus.failedModules,
-                )
-            }
-"""
-if _old14 in _f14:
-    _f14 = _f14.replace(_old14, _new14, 1)
-else:
-    sys.exit('single module card miss')
 if 'text = currentModuleName.ifEmpty { stringResource(R.string.module) },' in _f14:
     _f14 = _f14.replace('text = currentModuleName.ifEmpty { stringResource(R.string.module) },', 'text = currentModuleName.ifEmpty { "系统模块" },', 1)
 else:
     sys.exit('fallback text miss')
 open(_pf14, 'w', encoding='utf-8').write(_f14)
-print('single module card ok')
+print('fallback text ok')
