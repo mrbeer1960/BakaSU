@@ -1485,3 +1485,29 @@ if _old_ms in _ms:
 else:
     print('WARN: animateScrollToPage not found')
 open(_p_ms, 'w', encoding='utf-8').write(_ms)
+
+# ===== 修正：LargeFlexible 的 title 置空（消除双重标题）=====
+_p_fix = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
+_a_fix = open(_p_fix, encoding='utf-8').read()
+_a_fix = _a_fix.replace('                title = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { title() } },', '                title = {},', 1)
+open(_p_fix, 'w', encoding='utf-8').write(_a_fix)
+print('title blank fix ok')
+
+# ===== 覆盖层标题对齐内容区（去掉状态栏 insets 后居中）=====
+_p7 = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
+_a7 = open(_p7, encoding='utf-8').read()
+_a7 = _a7.replace('''                Box(
+                    modifier = Modifier.matchParentSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    title()
+                }''', '''                Box(
+                    modifier = Modifier.matchParentSize().windowInsetsPadding(windowInsets),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    title()
+                }''', 1)
+if 'import androidx.compose.foundation.layout.windowInsetsPadding' not in _a7:
+    _a7 = _a7.replace('import androidx.compose.foundation.layout.Box', 'import androidx.compose.foundation.layout.Box\nimport androidx.compose.foundation.layout.windowInsetsPadding', 1)
+open(_p7, 'w', encoding='utf-8').write(_a7)
+print('overlay inset ok')
