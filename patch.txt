@@ -1465,7 +1465,7 @@ open(_p_ms, 'w', encoding='utf-8').write(_ms)
 # ===== 标题居中补偿 leftInset 的不对称（-2dp）=====
 _p8 = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
 _a8 = open(_p8, encoding='utf-8').read()
-_a8 = _a8.replace('                title = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { title() } },', '                title = { Box(Modifier.fillMaxWidth().offset(x = (-2).dp), contentAlignment = Alignment.Center) { title() } },', 1)
+_a8 = _a8.replace('                title = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { title() } },', '                title = { Box(Modifier.fillMaxWidth().offset(x = (-4).dp), contentAlignment = Alignment.Center) { title() } },', 1)
 if 'import androidx.compose.foundation.layout.offset' not in _a8:
     _a8 = _a8.replace('import androidx.compose.foundation.layout.Box', 'import androidx.compose.foundation.layout.Box\nimport androidx.compose.foundation.layout.offset', 1)
 open(_p8, 'w', encoding='utf-8').write(_a8)
