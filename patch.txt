@@ -1514,13 +1514,17 @@ _f = _f.replace('''                        FloatingNavigationBarItem(
                             indicatorColor = indicatorColor,
                             onClick = {''', 1)
 
-for _imp in ('import androidx.compose.animation.core.animateFloatAsState',
-             'import androidx.compose.ui.draw.drawBehind',
-             'import androidx.compose.ui.geometry.CornerRadius',
-             'import androidx.compose.ui.geometry.Offset',
-             'import androidx.compose.ui.geometry.Size'):
+_imports = ['import androidx.compose.animation.core.animateFloatAsState',
+            'import androidx.compose.ui.draw.drawBehind',
+            'import androidx.compose.ui.geometry.CornerRadius',
+            'import androidx.compose.ui.geometry.Offset',
+            'import androidx.compose.ui.geometry.Size']
+_fl = _f.split('\n')
+_ii = next((i for i, l in enumerate(_fl) if l.startswith('import ')), 1)
+for _imp in _imports:
     if _imp not in _f:
-        _f = _imp + '\n' + _f
+        _fl.insert(_ii, _imp)
+_f = '\n'.join(_fl)
 
 open(_p_fb, 'w', encoding='utf-8').write(_f)
 print('floating items ok')
