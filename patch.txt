@@ -77,18 +77,11 @@ if '"刷写中"' not in h:
                 modifier = Modifier.offset(x = (-4).dp),
             )''',1)
     h=h.replace('import androidx.compose.foundation.layout.height','import androidx.compose.foundation.layout.height\nimport androidx.compose.foundation.layout.offset',1)
-h=h.replace('AppBackButton(onClick = onBack)','AppBackButton(onClick = onBack, containerColor = androidx.compose.ui.graphics.Color.Transparent)',1)
 h=h.replace('TopAppBarDefaults.windowInsets.add(WindowInsets(left = 12.dp))','TopAppBarDefaults.windowInsets.add(WindowInsets(left = 4.dp))',1)
 open(p7,'w').write(h)
 print('title ok')
 p9='app/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
 m=open(p9).read()
-m=m.replace('''            AppBackButton(
-                onClick = onBack,
-            )''','''            AppBackButton(
-                onClick = onBack,
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
-            )''',1)
 m=m.replace('TopAppBarDefaults.windowInsets.add(WindowInsets(left = 12.dp))','TopAppBarDefaults.windowInsets.add(WindowInsets(left = 4.dp))',1)
 if 'foundation.layout.offset' not in m:
     m=m.replace('import androidx.compose.foundation.layout.','import androidx.compose.foundation.layout.offset\nimport androidx.compose.foundation.layout.',1)
@@ -1298,3 +1291,50 @@ for _rel in ('values/themes.xml','values-night/themes.xml'):
         _s=_s.replace('</resources>', _ALT_BODY + '\n</resources>')
     open(_p,'w',encoding='utf-8').write(_s)
 print('alt splash ok')
+
+
+# ===== 适配 35306+ 新 SearchAppBar API（KpmPage）=====
+_p_kpm = kd + '/KpmPage.kt'
+_s = open(_p_kpm, encoding='utf-8').read()
+_s = _s.replace(
+    'import org.bakasu.bakasu.ui.component.SearchAppBar',
+    'import org.bakasu.bakasu.ui.component.SearchAppBar\n'
+    'import org.bakasu.bakasu.ui.component.SearchBar\n'
+    'import org.bakasu.bakasu.ui.component.rememberSearchBarState', 1)
+_s = _s.replace('''        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
+    )''', '''        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
+    )
+    val searchBarState = rememberSearchBarState(
+        searchText = query,
+        onSearchTextChange = { query = it },
+        scrollBehavior = scrollBehavior,
+        contentScrolled = {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+        },
+    )''', 1)
+_s = _s.replace('''            SearchAppBar(
+                title = "内核模块",
+                searchText = query,
+                onSearchTextChange = { query = it },
+                dropdownContent = {
+                    IconButton(onClick = { refresh++ }) {
+                        Icon(Icons.Filled.Refresh, "刷新")
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+                searchBarPlaceHolderText = "搜索模块",
+            )''', '''            Column {
+                SearchAppBar(
+                    title = "内核模块",
+                    state = searchBarState,
+                    searchBarPlaceholder = "搜索模块",
+                    dropdownContent = {
+                        IconButton(onClick = { refresh++ }) {
+                            Icon(Icons.Filled.Refresh, "刷新")
+                        }
+                    },
+                )
+                SearchBar(state = searchBarState, placeholder = "搜索模块")
+            }''', 1)
+open(_p_kpm, 'w', encoding='utf-8').write(_s)
+print('kpm search api ok')
