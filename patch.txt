@@ -1449,30 +1449,6 @@ print('module action output ok')
 
 
 
-# ===== 居中 B 方案（正则版）：标题改空 + Box 包裹 + 覆盖层居中 =====
-import re as _re5
-_p_ata5 = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
-_a5 = open(_p_ata5, encoding='utf-8').read()
-_a5 = _re5.sub(r'\n                title = \{\n                    Box\(\n                        Modifier\.layout.*?\n                    \) \{ title\(\) \}\n                \},', '\n                title = {},', _a5, count=1, flags=_re5.S)
-_a5 = _a5.replace('''        if (centerTitle) {
-            LargeFlexibleTopAppBar(''', '''        if (centerTitle) {
-            Box(Modifier.fillMaxWidth()) {
-            LargeFlexibleTopAppBar(''', 1)
-_a5 = _a5.replace('''                scrollBehavior = scrollBehavior,
-            )
-        } else {''', '''                scrollBehavior = scrollBehavior,
-            )
-                Box(
-                    modifier = Modifier.matchParentSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    title()
-                }
-            }
-        } else {''', 1)
-open(_p_ata5, 'w', encoding='utf-8').write(_a5)
-print('center overlay ok')
-
 
 # ===== 底栏点击切页：直接跳到目标页，不滑过中间页面 =====
 _p_ms = 'app/src/main/java/org/bakasu/bakasu/ui/screen/main/MainScreen.kt'
@@ -1486,28 +1462,11 @@ else:
     print('WARN: animateScrollToPage not found')
 open(_p_ms, 'w', encoding='utf-8').write(_ms)
 
-# ===== 修正：LargeFlexible 的 title 置空（消除双重标题）=====
-_p_fix = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
-_a_fix = open(_p_fix, encoding='utf-8').read()
-_a_fix = _a_fix.replace('                title = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { title() } },', '                title = {},', 1)
-open(_p_fix, 'w', encoding='utf-8').write(_a_fix)
-print('title blank fix ok')
-
-# ===== 覆盖层标题对齐内容区（去掉状态栏 insets 后居中）=====
-_p7 = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
-_a7 = open(_p7, encoding='utf-8').read()
-_a7 = _a7.replace('''                Box(
-                    modifier = Modifier.matchParentSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    title()
-                }''', '''                Box(
-                    modifier = Modifier.matchParentSize().windowInsetsPadding(windowInsets),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    title()
-                }''', 1)
-if 'import androidx.compose.foundation.layout.windowInsetsPadding' not in _a7:
-    _a7 = _a7.replace('import androidx.compose.foundation.layout.Box', 'import androidx.compose.foundation.layout.Box\nimport androidx.compose.foundation.layout.windowInsetsPadding', 1)
-open(_p7, 'w', encoding='utf-8').write(_a7)
-print('overlay inset ok')
+# ===== 标题居中补偿 leftInset 的不对称（-2dp）=====
+_p8 = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
+_a8 = open(_p8, encoding='utf-8').read()
+_a8 = _a8.replace('                title = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { title() } },', '                title = { Box(Modifier.fillMaxWidth().offset(x = (-2).dp), contentAlignment = Alignment.Center) { title() } },', 1)
+if 'import androidx.compose.foundation.layout.offset' not in _a8:
+    _a8 = _a8.replace('import androidx.compose.foundation.layout.Box', 'import androidx.compose.foundation.layout.Box\nimport androidx.compose.foundation.layout.offset', 1)
+open(_p8, 'w', encoding='utf-8').write(_a8)
+print('title center offset ok')
