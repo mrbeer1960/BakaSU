@@ -78,7 +78,7 @@ if '"刷写中"' not in h:
     h=h.replace('''        navigationIcon = { AppBackButton(onClick = onBack) },
         actions = { TopBarIconPill(onClick = onSave) { Icon(Icons.TwoTone.Save, stringResource(R.string.save_log)) } },
         scrollBehavior = scrollBehavior,
-    )''','''        navigationIcon = { AppBackButton(onClick = onBack) },
+    )''','''        navigationIcon = { AppBackButton(onClick = onBack, transparent = true) },
         actions = { TopBarIconPill(onClick = onSave) { Icon(Icons.TwoTone.Save, stringResource(R.string.save_log)) } },
         scrollBehavior = scrollBehavior,
         centerTitle = true,
@@ -1350,6 +1350,10 @@ print('kpm search api ok')
 # ===== 35306+: AppTopAppBar 支持居中标题（刷写页用）=====
 _p_ata = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
 _a = open(_p_ata, encoding='utf-8').read()
+if 'import androidx.compose.ui.Alignment' not in _a:
+    _a = _a.replace('import androidx.compose.runtime.Composable', 'import androidx.compose.runtime.Composable\nimport androidx.compose.ui.Alignment', 1)
+if 'import androidx.compose.foundation.layout.width' not in _a:
+    _a = _a.replace('import androidx.compose.foundation.layout.Box', 'import androidx.compose.foundation.layout.Box\nimport androidx.compose.foundation.layout.width', 1)
 _a = _a.replace('import androidx.compose.material3.LargeFlexibleTopAppBar',
                 'import androidx.compose.material3.LargeFlexibleTopAppBar\nimport androidx.compose.material3.CenterAlignedTopAppBar', 1)
 _a = _a.replace('''    belowBar: (@Composable () -> Unit)? = null,
@@ -1371,8 +1375,8 @@ _new_bar = '''    val bar: @Composable () -> Unit = {
         if (centerTitle) {
             CenterAlignedTopAppBar(
                 title = title,
-                navigationIcon = navigationIcon,
-                actions = actions,
+                navigationIcon = { Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { navigationIcon() } },
+                actions = { Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { Row { actions() } } },
                 windowInsets = windowInsets,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = color, scrolledContainerColor = color),
                 scrollBehavior = scrollBehavior,
@@ -1395,3 +1399,22 @@ if _old_bar in _a:
 else:
     print('WARN: AppTopAppBar bar block not matched')
 open(_p_ata, 'w', encoding='utf-8').write(_a)
+
+
+# ===== 35306+: AppBackButton 支持透明（无圆形背景）=====
+_p_nav = 'app/src/main/java/org/bakasu/bakasu/ui/component/settings/NavigationIcon.kt'
+_n = open(_p_nav, encoding='utf-8').read()
+_n = _n.replace('''    contentDescription: String = stringResource(id = R.string.back),
+) {
+    Row {
+        if (isGlassTopAppBarActive) {''', '''    contentDescription: String = stringResource(id = R.string.back),
+    transparent: Boolean = false,
+) {
+    Row {
+        if (transparent) {
+            IconButton(onClick = onClick, modifier = modifier.size(36.dp)) {
+                Icon(imageVector = icon, contentDescription = contentDescription)
+            }
+        } else if (isGlassTopAppBarActive) {''', 1)
+open(_p_nav, 'w', encoding='utf-8').write(_n)
+print('app back transparent ok')
