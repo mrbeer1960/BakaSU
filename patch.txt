@@ -1636,3 +1636,16 @@ _a5 = _a5.replace('''                scrollBehavior = scrollBehavior,
         } else {''', 1)
 open(_p_ata5, 'w', encoding='utf-8').write(_a5)
 print('center overlay ok')
+
+
+# ===== 底栏点击切页：直接跳到目标页，不滑过中间页面 =====
+_p_ms = 'app/src/main/java/org/bakasu/bakasu/ui/screen/main/MainScreen.kt'
+_ms = open(_p_ms, encoding='utf-8').read()
+_old_ms = 'pagerState.animateScrollToPage(page = page, animationSpec = navSpec)'
+_new_ms = 'pagerState.scrollToPage(page)'
+if _old_ms in _ms:
+    _ms = _ms.replace(_old_ms, _new_ms, 1)
+    print('bottom bar jump ok')
+else:
+    print('WARN: animateScrollToPage not found')
+open(_p_ms, 'w', encoding='utf-8').write(_ms)
