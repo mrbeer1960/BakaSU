@@ -1498,9 +1498,31 @@ _m9 = _m9.replace('''        leftInset = 4.dp,
 open(_pm9, 'w', encoding='utf-8').write(_m9)
 print('per-page title offset ok')
 
-# ===== 刷写页顶栏默认展开（恢复大标题高度）=====
-_pf10 = 'app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
-_f10 = open(_pf10, encoding='utf-8').read()
-_f10 = _f10.replace('            initialHeightOffset = -154f,', '            initialHeightOffset = 0f,', 1)
-open(_pf10, 'w', encoding='utf-8').write(_f10)
-print('flash topbar expanded ok')
+
+# ===== 刷写页/执行页顶栏改回 CenterAligned（与 35305 相同高度）=====
+_p11 = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
+_a11 = open(_p11, encoding='utf-8').read()
+_a11 = _a11.replace('''        if (centerTitle) {
+            LargeFlexibleTopAppBar(
+                title = { Box(Modifier.fillMaxWidth().offset(x = titleOffsetX), contentAlignment = Alignment.Center) { title() } },
+                subtitle = subtitle,
+                navigationIcon = navigationIcon,
+                actions = actions,
+                windowInsets = windowInsets,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = color, scrolledContainerColor = color),
+                scrollBehavior = scrollBehavior,
+            )
+        } else {''', '''        if (centerTitle) {
+            CenterAlignedTopAppBar(
+                title = { Box(Modifier.offset(x = titleOffsetX)) { title() } },
+                navigationIcon = navigationIcon,
+                actions = actions,
+                windowInsets = windowInsets,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = color, scrolledContainerColor = color),
+                scrollBehavior = scrollBehavior,
+            )
+        } else {''', 1)
+if 'import androidx.compose.material3.CenterAlignedTopAppBar' not in _a11:
+    _a11 = _a11.replace('import androidx.compose.material3.IconButton', 'import androidx.compose.material3.CenterAlignedTopAppBar\nimport androidx.compose.material3.IconButton', 1)
+open(_p11, 'w', encoding='utf-8').write(_a11)
+print('center aligned topbar ok')
