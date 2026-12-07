@@ -1497,3 +1497,10 @@ _m9 = _m9.replace('''        leftInset = 4.dp,
         titleOffsetX = (-4.7).dp,''', 1)
 open(_pm9, 'w', encoding='utf-8').write(_m9)
 print('per-page title offset ok')
+
+# ===== 刷写页顶栏默认展开（恢复大标题高度）=====
+_pf10 = 'app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+_f10 = open(_pf10, encoding='utf-8').read()
+_f10 = _f10.replace('            initialHeightOffset = -154f,', '            initialHeightOffset = 0f,', 1)
+open(_pf10, 'w', encoding='utf-8').write(_f10)
+print('flash topbar expanded ok')
