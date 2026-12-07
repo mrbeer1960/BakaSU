@@ -1359,6 +1359,8 @@ if 'import androidx.compose.foundation.layout.Row\n' not in _a:
     _a = _a.replace('import androidx.compose.foundation.layout.Box', 'import androidx.compose.foundation.layout.Box\nimport androidx.compose.foundation.layout.Row', 1)
 if 'import androidx.compose.foundation.layout.width' not in _a:
     _a = _a.replace('import androidx.compose.foundation.layout.Box', 'import androidx.compose.foundation.layout.Box\nimport androidx.compose.foundation.layout.width', 1)
+if 'import androidx.compose.foundation.layout.fillMaxWidth' not in _a:
+    _a = _a.replace('import androidx.compose.foundation.layout.Box', 'import androidx.compose.foundation.layout.fillMaxWidth\nimport androidx.compose.foundation.layout.Box', 1)
 _a = _a.replace('import androidx.compose.material3.LargeFlexibleTopAppBar',
                 'import androidx.compose.material3.LargeFlexibleTopAppBar\nimport androidx.compose.material3.CenterAlignedTopAppBar', 1)
 _a = _a.replace('''    belowBar: (@Composable () -> Unit)? = null,
@@ -1380,10 +1382,11 @@ _old_bar = '''    val bar: @Composable () -> Unit = {
     }'''
 _new_bar = '''    val bar: @Composable () -> Unit = {
         if (centerTitle) {
-            CenterAlignedTopAppBar(
-                title = title,
-                navigationIcon = { Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { navigationIcon() } },
-                actions = { Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { Row { actions() } } },
+            LargeFlexibleTopAppBar(
+                title = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { title() } },
+                subtitle = subtitle,
+                navigationIcon = navigationIcon,
+                actions = actions,
                 windowInsets = windowInsets,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = color, scrolledContainerColor = color),
                 scrollBehavior = scrollBehavior,
