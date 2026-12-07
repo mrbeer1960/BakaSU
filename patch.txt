@@ -1526,3 +1526,50 @@ if 'import androidx.compose.material3.CenterAlignedTopAppBar' not in _a11:
     _a11 = _a11.replace('import androidx.compose.material3.IconButton', 'import androidx.compose.material3.CenterAlignedTopAppBar\nimport androidx.compose.material3.IconButton', 1)
 open(_p11, 'w', encoding='utf-8').write(_a11)
 print('center aligned topbar ok')
+
+# ===== 仅刷写页用 CenterAligned（执行页保持 LargeFlexible 大标题）=====
+_p12 = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
+_a12 = open(_p12, encoding='utf-8').read()
+_a12 = _a12.replace('''    centerTitle: Boolean = false,
+    titleOffsetX: Dp = (-4).dp,''', '''    centerTitle: Boolean = false,
+    compactCenter: Boolean = false,
+    titleOffsetX: Dp = (-4).dp,''', 1)
+_a12 = _a12.replace('''        if (centerTitle) {
+            CenterAlignedTopAppBar(
+                title = { Box(Modifier.offset(x = titleOffsetX)) { title() } },
+                navigationIcon = navigationIcon,
+                actions = actions,
+                windowInsets = windowInsets,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = color, scrolledContainerColor = color),
+                scrollBehavior = scrollBehavior,
+            )
+        } else {''', '''        if (centerTitle && compactCenter) {
+            CenterAlignedTopAppBar(
+                title = { Box(Modifier.offset(x = titleOffsetX)) { title() } },
+                navigationIcon = navigationIcon,
+                actions = actions,
+                windowInsets = windowInsets,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = color, scrolledContainerColor = color),
+                scrollBehavior = scrollBehavior,
+            )
+        } else if (centerTitle) {
+            LargeFlexibleTopAppBar(
+                title = { Box(Modifier.fillMaxWidth().offset(x = titleOffsetX), contentAlignment = Alignment.Center) { title() } },
+                subtitle = subtitle,
+                navigationIcon = navigationIcon,
+                actions = actions,
+                windowInsets = windowInsets,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = color, scrolledContainerColor = color),
+                scrollBehavior = scrollBehavior,
+            )
+        } else {''', 1)
+open(_p12, 'w', encoding='utf-8').write(_a12)
+
+_pf12 = 'app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+_f12 = open(_pf12, encoding='utf-8').read()
+_f12 = _f12.replace('''        centerTitle = true,
+        titleOffsetX = if (status == FlashingStatus.SUCCESS) (-4.5).dp else (-4.4).dp,''', '''        centerTitle = true,
+        compactCenter = true,
+        titleOffsetX = if (status == FlashingStatus.SUCCESS) (-4.5).dp else (-4.4).dp,''', 1)
+open(_pf12, 'w', encoding='utf-8').write(_f12)
+print('compact center for flash only ok')
