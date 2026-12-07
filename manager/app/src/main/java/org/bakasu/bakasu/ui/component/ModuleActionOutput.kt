@@ -94,7 +94,7 @@ fun ModuleActionOutput(
                 .blurSource(),
         ) {
             item {
-                Spacer(modifier = Modifier.height(innerPadding.calculateTopPadding() + 12.dp))
+                Spacer(modifier = Modifier.height(innerPadding.calculateTopPadding() + 10.dp))
             }
             item {
                 CatalogCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
