@@ -1437,6 +1437,7 @@ _m = _m.replace('''            AppBackButton(
 _m = _m.replace('''        scrollBehavior = scrollBehavior,
         navigationIcon = {''', '''        scrollBehavior = scrollBehavior,
         leftInset = 4.dp,
+        centerTitle = true,
         navigationIcon = {''', 1)
 open(_p_mao, 'w', encoding='utf-8').write(_m)
 print('module action output ok')
