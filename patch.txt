@@ -1355,6 +1355,8 @@ if 'import androidx.compose.ui.unit.Dp' not in _a:
     _a = _a.replace('import androidx.compose.ui.unit.dp', 'import androidx.compose.ui.unit.Dp\nimport androidx.compose.ui.unit.dp', 1)
 if 'import androidx.compose.ui.Alignment' not in _a:
     _a = _a.replace('import androidx.compose.runtime.Composable', 'import androidx.compose.runtime.Composable\nimport androidx.compose.ui.Alignment', 1)
+if 'import androidx.compose.foundation.layout.Row\n' not in _a:
+    _a = _a.replace('import androidx.compose.foundation.layout.Box', 'import androidx.compose.foundation.layout.Box\nimport androidx.compose.foundation.layout.Row', 1)
 if 'import androidx.compose.foundation.layout.width' not in _a:
     _a = _a.replace('import androidx.compose.foundation.layout.Box', 'import androidx.compose.foundation.layout.Box\nimport androidx.compose.foundation.layout.width', 1)
 _a = _a.replace('import androidx.compose.material3.LargeFlexibleTopAppBar',
