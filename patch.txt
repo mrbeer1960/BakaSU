@@ -74,8 +74,15 @@ if '"刷写中"' not in h:
             )''','''            Text(
                 if (status == FlashingStatus.SUCCESS) "刷写完成" else "刷写中",
                 color = color,
-                modifier = Modifier.offset(x = (-4).dp),
             )''',1)
+    h=h.replace('''        navigationIcon = { AppBackButton(onClick = onBack) },
+        actions = { TopBarIconPill(onClick = onSave) { Icon(Icons.TwoTone.Save, stringResource(R.string.save_log)) } },
+        scrollBehavior = scrollBehavior,
+    )''','''        navigationIcon = { AppBackButton(onClick = onBack) },
+        actions = { TopBarIconPill(onClick = onSave) { Icon(Icons.TwoTone.Save, stringResource(R.string.save_log)) } },
+        scrollBehavior = scrollBehavior,
+        centerTitle = true,
+    )''',1)
     h=h.replace('import androidx.compose.foundation.layout.height','import androidx.compose.foundation.layout.height\nimport androidx.compose.foundation.layout.offset',1)
 h=h.replace('TopAppBarDefaults.windowInsets.add(WindowInsets(left = 12.dp))','TopAppBarDefaults.windowInsets.add(WindowInsets(left = 4.dp))',1)
 open(p7,'w').write(h)
@@ -1338,3 +1345,53 @@ _s = _s.replace('''            SearchAppBar(
             }''', 1)
 open(_p_kpm, 'w', encoding='utf-8').write(_s)
 print('kpm search api ok')
+
+
+# ===== 35306+: AppTopAppBar 支持居中标题（刷写页用）=====
+_p_ata = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
+_a = open(_p_ata, encoding='utf-8').read()
+_a = _a.replace('import androidx.compose.material3.LargeFlexibleTopAppBar',
+                'import androidx.compose.material3.LargeFlexibleTopAppBar\nimport androidx.compose.material3.CenterAlignedTopAppBar', 1)
+_a = _a.replace('''    belowBar: (@Composable () -> Unit)? = null,
+) {''', '''    belowBar: (@Composable () -> Unit)? = null,
+    centerTitle: Boolean = false,
+) {''', 1)
+_old_bar = '''    val bar: @Composable () -> Unit = {
+        LargeFlexibleTopAppBar(
+            title = title,
+            subtitle = subtitle,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            windowInsets = windowInsets,
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = color, scrolledContainerColor = color),
+            scrollBehavior = scrollBehavior,
+        )
+    }'''
+_new_bar = '''    val bar: @Composable () -> Unit = {
+        if (centerTitle) {
+            CenterAlignedTopAppBar(
+                title = title,
+                navigationIcon = navigationIcon,
+                actions = actions,
+                windowInsets = windowInsets,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = color, scrolledContainerColor = color),
+                scrollBehavior = scrollBehavior,
+            )
+        } else {
+            LargeFlexibleTopAppBar(
+                title = title,
+                subtitle = subtitle,
+                navigationIcon = navigationIcon,
+                actions = actions,
+                windowInsets = windowInsets,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = color, scrolledContainerColor = color),
+                scrollBehavior = scrollBehavior,
+            )
+        }
+    }'''
+if _old_bar in _a:
+    _a = _a.replace(_old_bar, _new_bar, 1)
+    print('app top bar center ok')
+else:
+    print('WARN: AppTopAppBar bar block not matched')
+open(_p_ata, 'w', encoding='utf-8').write(_a)
