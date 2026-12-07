@@ -82,6 +82,7 @@ if '"刷写中"' not in h:
         actions = { TopBarIconPill(onClick = onSave) { Icon(Icons.TwoTone.Save, stringResource(R.string.save_log)) } },
         scrollBehavior = scrollBehavior,
         centerTitle = true,
+        leftInset = 4.dp,
     )''',1)
     h=h.replace('import androidx.compose.foundation.layout.height','import androidx.compose.foundation.layout.height\nimport androidx.compose.foundation.layout.offset',1)
 h=h.replace('TopAppBarDefaults.windowInsets.add(WindowInsets(left = 12.dp))','TopAppBarDefaults.windowInsets.add(WindowInsets(left = 4.dp))',1)
@@ -1350,6 +1351,8 @@ print('kpm search api ok')
 # ===== 35306+: AppTopAppBar 支持居中标题（刷写页用）=====
 _p_ata = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
 _a = open(_p_ata, encoding='utf-8').read()
+if 'import androidx.compose.ui.unit.Dp' not in _a:
+    _a = _a.replace('import androidx.compose.ui.unit.dp', 'import androidx.compose.ui.unit.Dp\nimport androidx.compose.ui.unit.dp', 1)
 if 'import androidx.compose.ui.Alignment' not in _a:
     _a = _a.replace('import androidx.compose.runtime.Composable', 'import androidx.compose.runtime.Composable\nimport androidx.compose.ui.Alignment', 1)
 if 'import androidx.compose.foundation.layout.width' not in _a:
@@ -1359,7 +1362,9 @@ _a = _a.replace('import androidx.compose.material3.LargeFlexibleTopAppBar',
 _a = _a.replace('''    belowBar: (@Composable () -> Unit)? = null,
 ) {''', '''    belowBar: (@Composable () -> Unit)? = null,
     centerTitle: Boolean = false,
+    leftInset: Dp = 12.dp,
 ) {''', 1)
+_a = _a.replace('.add(WindowInsets(left = 12.dp))', '.add(WindowInsets(left = leftInset))', 1)
 _old_bar = '''    val bar: @Composable () -> Unit = {
         LargeFlexibleTopAppBar(
             title = title,
