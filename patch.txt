@@ -1470,3 +1470,30 @@ if 'import androidx.compose.foundation.layout.offset' not in _a8:
     _a8 = _a8.replace('import androidx.compose.foundation.layout.Box', 'import androidx.compose.foundation.layout.Box\nimport androidx.compose.foundation.layout.offset', 1)
 open(_p8, 'w', encoding='utf-8').write(_a8)
 print('title center offset ok')
+
+# ===== 标题偏移按页面可调（支持小数）=====
+_p9 = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
+_a9 = open(_p9, encoding='utf-8').read()
+_a9 = _a9.replace('''    centerTitle: Boolean = false,
+    leftInset: Dp = 12.dp,''', '''    centerTitle: Boolean = false,
+    titleOffsetX: Dp = (-4).dp,
+    leftInset: Dp = 12.dp,''', 1)
+_a9 = _a9.replace('offset(x = (-4).dp)', 'offset(x = titleOffsetX)', 1)
+open(_p9, 'w', encoding='utf-8').write(_a9)
+
+_pf9 = 'app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+_f9 = open(_pf9, encoding='utf-8').read()
+_f9 = _f9.replace('''        centerTitle = true,
+        leftInset = 4.dp,''', '''        centerTitle = true,
+        titleOffsetX = if (status == FlashingStatus.SUCCESS) (-4.5).dp else (-4.4).dp,
+        leftInset = 4.dp,''', 1)
+open(_pf9, 'w', encoding='utf-8').write(_f9)
+
+_pm9 = 'app/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+_m9 = open(_pm9, encoding='utf-8').read()
+_m9 = _m9.replace('''        leftInset = 4.dp,
+        centerTitle = true,''', '''        leftInset = 4.dp,
+        centerTitle = true,
+        titleOffsetX = (-4.7).dp,''', 1)
+open(_pm9, 'w', encoding='utf-8').write(_m9)
+print('per-page title offset ok')
