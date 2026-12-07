@@ -1483,7 +1483,7 @@ _f = _f.replace('''private fun FloatingNavigationBarItem(
 ) {
     val indicatorAnim by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = 500f),
+        animationSpec = tween(durationMillis = 180),
         label = "floatingItemIndicator",
     )''', 1)
 
@@ -1515,7 +1515,6 @@ _f = _f.replace('''                        FloatingNavigationBarItem(
                             onClick = {''', 1)
 
 _imports = ['import androidx.compose.animation.core.animateFloatAsState',
-            'import androidx.compose.animation.core.spring',
             'import androidx.compose.ui.draw.drawBehind',
             'import androidx.compose.ui.geometry.CornerRadius',
             'import androidx.compose.ui.geometry.Offset',
