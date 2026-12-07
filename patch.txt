@@ -1585,11 +1585,11 @@ open(_pf14, 'w', encoding='utf-8').write(_f14)
 print('fallback text ok')
 
 
-# ===== 执行页白卡与文字整体上移 2dp（10.dp -> 8.dp）=====
+# ===== 执行页白卡与文字整体上移 4dp（10.dp -> 6.dp）=====
 _pf15 = 'app/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
 _f15 = open(_pf15, encoding='utf-8').read()
 if 'innerPadding.calculateTopPadding() + 10.dp' in _f15:
-    _f15 = _f15.replace('innerPadding.calculateTopPadding() + 10.dp', 'innerPadding.calculateTopPadding() + 8.dp', 1)
+    _f15 = _f15.replace('innerPadding.calculateTopPadding() + 10.dp', 'innerPadding.calculateTopPadding() + 6.dp', 1)
 else:
     sys.exit('exec spacer miss')
 open(_pf15, 'w', encoding='utf-8').write(_f15)
