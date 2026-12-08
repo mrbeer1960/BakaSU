@@ -1596,7 +1596,7 @@ open(_pf15, 'w', encoding='utf-8').write(_f15)
 print('exec spacer ok')
 
 
-# ===== 超级用户标签本地化（仅 values-zh-rCN 生效）=====
+# ===== 超级用户标签本地化（仅 values-zh-rCN；ROOT 标签显示「授权」）=====
 _psu = 'app/src/main/java/org/bakasu/bakasu/ui/screen/main/SuperUserPage.kt'
 _su = open(_psu, encoding='utf-8').read()
 for _lit, _key in (('ROOT','su_tag_root'), ('UMOUNT','su_tag_umount'), ('CUSTOM','su_tag_custom'), ('DEFAULT','su_tag_default'), ('MANAGER','su_tag_manager')):
@@ -1609,7 +1609,7 @@ open(_psu, 'w', encoding='utf-8').write(_su)
 print('su labels ok')
 
 _en = {'su_tag_root':'ROOT','su_tag_umount':'UMOUNT','su_tag_custom':'CUSTOM','su_tag_default':'DEFAULT','su_tag_manager':'MANAGER'}
-_zh = {'su_tag_root':'\u8d85\u7ea7\u7528\u6237','su_tag_umount':'\u5378\u8f7d\u6a21\u5757','su_tag_custom':'\u81ea\u5b9a\u4e49','su_tag_default':'\u9ed8\u8ba4','su_tag_manager':'\u7ba1\u7406\u5668'}
+_zh = {'su_tag_root':'\u6388\u6743','su_tag_umount':'\u5378\u8f7d\u6a21\u5757','su_tag_custom':'\u81ea\u5b9a\u4e49','su_tag_default':'\u9ed8\u8ba4','su_tag_manager':'\u7ba1\u7406\u5668'}
 
 def _add_tags(rel, mapping):
     _p2 = _os.path.join('app/src/main/res', rel)
