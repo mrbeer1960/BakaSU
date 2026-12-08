@@ -1594,3 +1594,34 @@ else:
     sys.exit('exec spacer miss')
 open(_pf15, 'w', encoding='utf-8').write(_f15)
 print('exec spacer ok')
+
+
+# ===== 超级用户标签本地化（仅 values-zh-rCN 生效）=====
+_psu = 'app/src/main/java/org/bakasu/bakasu/ui/screen/main/SuperUserPage.kt'
+_su = open(_psu, encoding='utf-8').read()
+for _lit, _key in (('ROOT','su_tag_root'), ('UMOUNT','su_tag_umount'), ('CUSTOM','su_tag_custom'), ('DEFAULT','su_tag_default'), ('MANAGER','su_tag_manager')):
+    _old = 'label = "%s"' % _lit
+    _new = 'label = stringResource(R.string.%s)' % _key
+    if _old not in _su:
+        sys.exit('su label miss: ' + _lit)
+    _su = _su.replace(_old, _new, 1)
+open(_psu, 'w', encoding='utf-8').write(_su)
+print('su labels ok')
+
+_en = {'su_tag_root':'ROOT','su_tag_umount':'UMOUNT','su_tag_custom':'CUSTOM','su_tag_default':'DEFAULT','su_tag_manager':'MANAGER'}
+_zh = {'su_tag_root':'\u8d85\u7ea7\u7528\u6237','su_tag_umount':'\u5378\u8f7d\u6a21\u5757','su_tag_custom':'\u81ea\u5b9a\u4e49','su_tag_default':'\u9ed8\u8ba4','su_tag_manager':'\u7ba1\u7406\u5668'}
+
+def _add_tags(rel, mapping):
+    _p2 = _os.path.join('app/src/main/res', rel)
+    if not _os.path.exists(_p2):
+        sys.exit('res missing: ' + rel)
+    _s2 = open(_p2, encoding='utf-8').read()
+    _add = '\n'.join('    <string name="%s">%s</string>' % (k, v) for k, v in mapping.items()) + '\n'
+    if '</resources>' not in _s2:
+        sys.exit('res no closing tag: ' + rel)
+    _s2 = _s2.replace('</resources>', _add + '</resources>', 1)
+    open(_p2, 'w', encoding='utf-8').write(_s2)
+
+_add_tags('values/strings.xml', _en)
+_add_tags('values-zh-rCN/strings.xml', _zh)
+print('su tag strings ok')
