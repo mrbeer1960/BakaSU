@@ -1625,3 +1625,291 @@ def _add_tags(rel, mapping):
 _add_tags('values/strings.xml', _en)
 _add_tags('values-zh-rCN/strings.xml', _zh)
 print('su tag strings ok')
+
+
+# ===== A. 音量键：根级 onPreviewKeyEvent（kowsu Miuix 做法）=====
+def _eta_add_preview(rel, anchor, newtext, label):
+    _c = open(rel, encoding='utf-8').read()
+    if 'androidx.compose.ui.input.key.onPreviewKeyEvent' not in _c:
+        if 'import androidx.compose.ui.input.key.key' not in _c:
+            sys.exit('no key import: ' + label)
+        _c = _c.replace('import androidx.compose.ui.input.key.key',
+                        'import androidx.compose.ui.input.key.key\nimport androidx.compose.ui.input.key.onPreviewKeyEvent', 1)
+    if anchor not in _c:
+        sys.exit('anchor miss: ' + label)
+    _c = _c.replace(anchor, newtext, 1)
+    open(rel, 'w', encoding='utf-8').write(_c)
+
+_eta_add_preview(
+    'app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt',
+    """                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .blurSource(),""",
+    """                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .onPreviewKeyEvent { ev -> ev.key == Key.VolumeDown || ev.key == Key.VolumeUp }
+                .blurSource(),""",
+    'flash')
+
+_eta_add_preview(
+    'app/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt',
+    """                .fillMaxSize(1f)
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .blurSource(),""",
+    """                .fillMaxSize(1f)
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .onPreviewKeyEvent { ev -> ev.key == Key.VolumeDown || ev.key == Key.VolumeUp }
+                .blurSource(),""",
+    'maction')
+print('volume preview ok')
+
+
+# ===== B. 模块页：本地扫描 / 网络检查分离，可取消，签名去重 =====
+_pmr = 'app/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
+_mr = open(_pmr, encoding='utf-8').read()
+if 'private val updateMutex = Mutex()' not in _mr:
+    _mr = _mr.replace('    private val refreshMutex = Mutex()',
+                      '    private val refreshMutex = Mutex()\n'
+                      '    private val updateMutex = Mutex()\n'
+                      '    private val updateCache = mutableMapOf<String, Pair<ModuleUpdateSignature, ModuleUpdateMetadata?>>()', 1)
+_start = _mr.index('    suspend fun refreshInstalledModules(')
+_end = _mr.index('    suspend fun calculateInstalledModuleSize(')
+NEW_FUNCS = '''    private data class ModuleUpdateSignature(
+        val updateJson: String,
+        val versionCode: Int,
+        val enabled: Boolean,
+        val update: Boolean,
+        val remove: Boolean,
+    )
+
+    suspend fun refreshInstalledModules(
+        manual: Boolean,
+        checkUpdates: Boolean,
+    ): Result<Boolean> {
+        val local = refreshLocalModules()
+        if (local.isFailure) return Result.failure(local.exceptionOrNull()!!)
+        if (!checkUpdates) return Result.success(false)
+        return refreshModuleUpdates(force = manual)
+    }
+
+    /** 只做本地扫描并推送列表；网络更新检查走 refreshModuleUpdates，不占同一把锁。 */
+    suspend fun refreshLocalModules(): Result<Unit> = refreshMutex.withLock {
+        withContext(Dispatchers.IO) {
+            mutableInstalledModules.update { it.copy(refreshing = true) }
+            runCatching {
+                val modules = parseModules(ksuCliRepository.listModules())
+                val requiresMount = coroutineScope {
+                    modules.map { module ->
+                        async(Dispatchers.IO) {
+                            val directory = "/data/adb/modules/${module.id}"
+                            SuFile.open("$directory/system").exists() &&
+                                !SuFile.open("$directory/skip_mount").exists() &&
+                                !SuFile.open("$directory/disable").exists() &&
+                                !SuFile.open("$directory/remove").exists()
+                        }
+                    }.awaitAll().any { it }
+                }
+                mutableInstalledModules.value = InstalledModulesState(
+                    modules = modules,
+                    refreshing = false,
+                    hasModuleRequireMount = requiresMount,
+                    hasMagisk = ksuCliRepository.hasMagisk(),
+                    metaModuleStatus = getMetaModuleStatus(),
+                )
+            }.onFailure {
+                mutableInstalledModules.update { current -> current.copy(refreshing = false) }
+            }
+        }
+    }
+
+    /** 网络更新检查：独立锁 + 签名未变就跳过，卸载/安装不再等它。 */
+    suspend fun refreshModuleUpdates(force: Boolean): Result<Boolean> = updateMutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (!networkStatusRepository.isAvailable()) return@withContext Result.success(false)
+            val modules = mutableInstalledModules.value.modules
+            if (modules.isEmpty()) return@withContext Result.success(false)
+            val results = coroutineScope {
+                modules.map { module ->
+                    async(Dispatchers.IO) {
+                        val signature = ModuleUpdateSignature(
+                            updateJson = module.updateJson,
+                            versionCode = module.versionCode,
+                            enabled = module.enabled,
+                            update = module.update,
+                            remove = module.remove,
+                        )
+                        val cached = updateCache[module.id]
+                        if (!force && cached != null && cached.first == signature) {
+                            Result.success(cached.second)
+                        } else {
+                            checkUpdate(module.updateJson, module.versionCode).onSuccess { metadata ->
+                                updateCache[module.id] = signature to metadata
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+            val byId = modules.mapIndexed { index, module -> module.id to results[index] }.toMap()
+            mutableInstalledModules.update { current ->
+                current.copy(
+                    modules = current.modules.map { module ->
+                        val result = byId[module.id]
+                        if (result == null) module
+                        else module.copy(moduleUpdate = result.getOrNull() ?: module.moduleUpdate)
+                    },
+                )
+            }
+            Result.success(results.any { it.exceptionOrNull() is LocalNetworkPermissionRequiredException })
+        }
+    }
+
+'''
+_mr = _mr[:_start] + NEW_FUNCS + _mr[_end:]
+open(_pmr, 'w', encoding='utf-8').write(_mr)
+print('module repository ok')
+
+
+# ===== B2. Use case =====
+_puc = 'app/src/main/java/org/bakasu/bakasu/domain/usecase/ModuleUseCases.kt'
+_uc = open(_puc, encoding='utf-8').read()
+if 'class RefreshLocalModulesUseCase' not in _uc:
+    _uc = _uc.replace(
+        'class CalculateInstalledModuleSizeUseCase',
+        '''class RefreshLocalModulesUseCase(private val repository: ModuleRepository) {
+    suspend operator fun invoke() = repository.refreshLocalModules()
+}
+
+class RefreshModuleUpdatesUseCase(private val repository: ModuleRepository) {
+    suspend operator fun invoke(force: Boolean) = repository.refreshModuleUpdates(force)
+}
+
+class CalculateInstalledModuleSizeUseCase''', 1)
+    open(_puc, 'w', encoding='utf-8').write(_uc)
+print('module usecases ok')
+
+
+# ===== B3. DI 注册 =====
+_pdi = 'app/src/main/java/org/bakasu/bakasu/di/AppModules.kt'
+_di = open(_pdi, encoding='utf-8').read()
+if 'RefreshLocalModulesUseCase' not in _di:
+    _di = _di.replace('import org.bakasu.bakasu.domain.usecase.RefreshInstalledModulesUseCase',
+                      'import org.bakasu.bakasu.domain.usecase.RefreshInstalledModulesUseCase\n'
+                      'import org.bakasu.bakasu.domain.usecase.RefreshLocalModulesUseCase\n'
+                      'import org.bakasu.bakasu.domain.usecase.RefreshModuleUpdatesUseCase', 1)
+    _di = _di.replace('    factoryOf(::RefreshInstalledModulesUseCase)',
+                      '    factoryOf(::RefreshInstalledModulesUseCase)\n'
+                      '    factoryOf(::RefreshLocalModulesUseCase)\n'
+                      '    factoryOf(::RefreshModuleUpdatesUseCase)', 1)
+    open(_pdi, 'w', encoding='utf-8').write(_di)
+print('module di ok')
+
+
+# ===== B4. ModuleViewModel：四级 UpdateCheck + 可取消 =====
+_pmv = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/ModuleViewModel.kt'
+_mv = open(_pmv, encoding='utf-8').read()
+if 'private var fetchJob: Job?' not in _mv:
+    _mv = _mv.replace('''    private fun refresh(manual: Boolean) {
+        viewModelScope.launch { refreshNow(manual) }
+    }''',
+'''    enum class UpdateCheck { Skip, Background, Await, Force }
+
+    private var fetchJob: Job? = null
+
+    private fun fetchModuleList(mode: UpdateCheck) {
+        fetchJob?.cancel()
+        fetchJob = viewModelScope.launch {
+            coroutineScope {
+                refreshLocalModules()
+                    .onSuccess {
+                        controls.update { it.copy(isNeedRefresh = false) }
+                        mutableEvents.tryEmit(ModuleUiEvent.RefreshCompleted)
+                    }
+                    .onFailure { error ->
+                        mutableEvents.tryEmit(ModuleUiEvent.Error(error.message.orEmpty()))
+                    }
+                if (mode == UpdateCheck.Skip || !isModuleUpdateCheckEnabled()) return@coroutineScope
+                val awaited = mode == UpdateCheck.Await || mode == UpdateCheck.Force
+                val job = launch {
+                    refreshModuleUpdates(force = mode == UpdateCheck.Force).onSuccess { needsPermission ->
+                        if (needsPermission) mutableEvents.emit(ModuleUiEvent.LocalNetworkPermissionRequired)
+                    }
+                }
+                if (awaited) job.join()
+            }
+        }
+    }
+
+    private fun refresh(manual: Boolean) {
+        fetchModuleList(if (manual) UpdateCheck.Force else UpdateCheck.Background)
+    }''', 1)
+    _mv = _mv.replace('''    private suspend fun refreshNow(manual: Boolean) {
+        refreshInstalledModules(manual, isModuleUpdateCheckEnabled())
+            .onSuccess { needsLocalNetworkPermission ->
+                controls.update { it.copy(isNeedRefresh = false) }
+                mutableEvents.tryEmit(ModuleUiEvent.RefreshCompleted)
+                if (needsLocalNetworkPermission) mutableEvents.emit(ModuleUiEvent.LocalNetworkPermissionRequired)
+            }
+            .onFailure { error ->
+                mutableEvents.tryEmit(ModuleUiEvent.Error(error.message.orEmpty()))
+            }
+    }
+
+''', '', 1)
+    _mv = _mv.replace('    private val refreshInstalledModules: RefreshInstalledModulesUseCase,',
+                      '    private val refreshLocalModules: RefreshLocalModulesUseCase,\n'
+                      '    private val refreshModuleUpdates: RefreshModuleUpdatesUseCase,', 1)
+    _mv = _mv.replace('import org.bakasu.bakasu.domain.usecase.RefreshInstalledModulesUseCase',
+                      'import org.bakasu.bakasu.domain.usecase.RefreshLocalModulesUseCase\n'
+                      'import org.bakasu.bakasu.domain.usecase.RefreshModuleUpdatesUseCase', 1)
+    if 'import kotlinx.coroutines.coroutineScope' not in _mv:
+        _mv = _mv.replace('import kotlinx.coroutines.launch',
+                          'import kotlinx.coroutines.coroutineScope\nimport kotlinx.coroutines.launch', 1)
+    if 'import kotlinx.coroutines.Job' not in _mv:
+        _mv = _mv.replace('import kotlinx.coroutines.coroutineScope',
+                          'import kotlinx.coroutines.Job\nimport kotlinx.coroutines.coroutineScope', 1)
+    if 'refreshNow(' in _mv:
+        sys.exit('refreshNow still referenced')
+    open(_pmv, 'w', encoding='utf-8').write(_mv)
+print('module viewmodel ok')
+
+
+# ===== C. 超级用户列表：并发取 profile / userName =====
+_psr = 'app/src/main/java/org/bakasu/bakasu/data/packageinfo/SuperUserRepository.kt'
+_sr = open(_psr, encoding='utf-8').read()
+_old_groups = '''                val normalGroups = apps.groupBy(InstalledApp::uid).map { (uid, uidApps) ->
+                    val sorted = uidApps.sortedBy(InstalledApp::label)
+                    val primary = sorted.first()
+                    val profile = profileRepository.getProfileSnapshot(primary.packageName, uid)
+                    InstalledAppGroup(
+                        uid = uid,
+                        primaryPackageName = primary.packageName,
+                        apps = sorted,
+                        profile = profile.profile,
+                        userName = profileRepository.getUserName(uid),
+                        shouldUmount = profile.shouldUmount,
+                    )
+                }'''
+_new_groups = '''                val normalGroups = kotlinx.coroutines.coroutineScope {
+                    apps.groupBy(InstalledApp::uid).map { (uid, uidApps) ->
+                        kotlinx.coroutines.async(Dispatchers.IO) {
+                            val sorted = uidApps.sortedBy(InstalledApp::label)
+                            val primary = sorted.first()
+                            val profile = profileRepository.getProfileSnapshot(primary.packageName, uid)
+                            InstalledAppGroup(
+                                uid = uid,
+                                primaryPackageName = primary.packageName,
+                                apps = sorted,
+                                profile = profile.profile,
+                                userName = profileRepository.getUserName(uid),
+                                shouldUmount = profile.shouldUmount,
+                            )
+                        }
+                    }.awaitAll()
+                }'''
+if _old_groups in _sr:
+    _sr = _sr.replace(_old_groups, _new_groups, 1)
+    if 'import kotlinx.coroutines.awaitAll' not in _sr:
+        _sr = _sr.replace('import kotlinx.coroutines.Dispatchers',
+                          'import kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.awaitAll', 1)
+    open(_psr, 'w', encoding='utf-8').write(_sr)
+    print('superuser parallel ok')
+else:
+    sys.exit('superuser groups block miss')
