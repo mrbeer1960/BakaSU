@@ -1988,3 +1988,97 @@ _uv = _uv.replace(_oldv, '''            SuperUserUiAction.LoadInitialData -> {
             }''', 1)
 open(_psuv, 'w', encoding='utf-8').write(_uv)
 print('superuser cache ok')
+
+
+# ===== D. 超级用户：脏标记（kowsu 的 markNeedRefresh 语义）=====
+_pm_ig = 'app/src/main/java/org/bakasu/bakasu/domain/model/InstalledAppGroup.kt'
+_ig = open(_pm_ig, encoding='utf-8').read()
+if 'val needsRefresh: Boolean = false' not in _ig:
+    _ig = _ig.replace('''data class SuperUserState(
+    val groups: List<InstalledAppGroup> = emptyList(),
+    val refreshing: Boolean = false,
+    val loadingProgress: Float = 0f,
+    val hasLoaded: Boolean = false,
+    val loadFailure: SuperUserLoadFailure? = null,
+)''', '''data class SuperUserState(
+    val groups: List<InstalledAppGroup> = emptyList(),
+    val refreshing: Boolean = false,
+    val loadingProgress: Float = 0f,
+    val hasLoaded: Boolean = false,
+    val loadFailure: SuperUserLoadFailure? = null,
+    val needsRefresh: Boolean = false,
+)''', 1)
+    open(_pm_ig, 'w', encoding='utf-8').write(_ig)
+print('state field ok')
+
+_psr2 = 'app/src/main/java/org/bakasu/bakasu/data/packageinfo/SuperUserRepository.kt'
+_sr2 = open(_psr2, encoding='utf-8').read()
+if 'fun markNeedRefresh()' not in _sr2:
+    _sr2 = _sr2.replace('''    private val refreshMutex = Mutex()''', '''    private val refreshMutex = Mutex()
+
+    private val packageChangeReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            markNeedRefresh()
+        }
+    }
+
+    init {
+        runCatching {
+            val filter = android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_PACKAGE_ADDED)
+                addAction(android.content.Intent.ACTION_PACKAGE_REMOVED)
+                addAction(android.content.Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                application,
+                packageChangeReceiver,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }
+    }
+
+    fun markNeedRefresh() {
+        mutableState.update { it.copy(needsRefresh = true) }
+    }''', 1)
+    _sr2 = _sr2.replace('''            mutableState.value = SuperUserState(
+                groups = groups,
+                refreshing = false,
+                loadingProgress = 1f,
+                hasLoaded = true,
+            )''', '''            mutableState.value = SuperUserState(
+                groups = groups,
+                refreshing = false,
+                loadingProgress = 1f,
+                hasLoaded = true,
+                needsRefresh = false,
+            )''', 1)
+    if 'import kotlinx.coroutines.flow.update' not in _sr2:
+        _sr2 = _sr2.replace('import kotlinx.coroutines.flow.asStateFlow',
+                            'import kotlinx.coroutines.flow.asStateFlow\nimport kotlinx.coroutines.flow.update', 1)
+    open(_psr2, 'w', encoding='utf-8').write(_sr2)
+print('repo dirty ok')
+
+_psuv2 = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/SuperUserViewModel.kt'
+_uv2 = open(_psuv2, encoding='utf-8').read()
+_uv2 = _uv2.replace('''                val cached = sourceState.value
+                if (refreshJob?.isActive != true && (!cached.hasLoaded || cached.loadFailure != null)) refresh()''',
+'''                val cached = sourceState.value
+                if (refreshJob?.isActive != true &&
+                    (!cached.hasLoaded || cached.loadFailure != null || cached.needsRefresh || localNeedsRefresh)
+                ) {
+                    localNeedsRefresh = false
+                    refresh()
+                }''', 1)
+if 'private var localNeedsRefresh' not in _uv2:
+    _uv2 = _uv2.replace('    private var refreshJob: Job? = null',
+                        '    private var refreshJob: Job? = null\n    private var localNeedsRefresh = false', 1)
+_uv2 = _uv2.replace('''                if (result == AllowlistOperationResult.Success) {
+                    notifySuperuserStatusChanged()
+                }''', '''                if (result == AllowlistOperationResult.Success) {
+                    localNeedsRefresh = true
+                    notifySuperuserStatusChanged()
+                }''', 1)
+open(_psuv2, 'w', encoding='utf-8').write(_uv2)
+print('viewmodel dirty ok')
