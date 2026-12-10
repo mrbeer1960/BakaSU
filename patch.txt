@@ -2178,3 +2178,145 @@ NEW2 = '''    private var cachedShell: Shell? = null
 _rsr2 = _rsr2[:_a] + NEW2 + _rsr2[_b:]
 open(_prsr2, 'w', encoding='utf-8').write(_rsr2)
 print('root service reuse v2 ok')
+
+
+# ===== v97. 超级用户列表：主路径改进程内 PMS + 只对已授权 uid 取详情 =====
+_pmf = 'app/src/main/AndroidManifest.xml'
+_mf = open(_pmf, encoding='utf-8').read()
+if 'QUERY_ALL_PACKAGES' not in _mf:
+    _mf_anchor = '    <uses-permission android:name="android.permission.INTERNET" />'
+    if _mf_anchor not in _mf:
+        sys.exit('manifest anchor miss')
+    _mf = _mf.replace(_mf_anchor, '''    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+''' + _mf_anchor, 1)
+    open(_pmf, 'w', encoding='utf-8').write(_mf)
+print('query all packages ok')
+
+_pip = 'app/src/main/java/org/bakasu/bakasu/data/packageinfo/InstalledPackageRepository.kt'
+_ip = open(_pip, encoding='utf-8').read()
+if 'loadInstalledPackages' not in _ip:
+    _ip_class = 'class InstalledPackageRepository(\n    application: Application,'
+    if _ip_class not in _ip:
+        sys.exit('installed repo class anchor miss')
+    _ip = _ip.replace(_ip_class, 'class InstalledPackageRepository(\n    private val application: Application,', 1)
+    if 'import android.content.pm.PackageManager' not in _ip:
+        _ip = _ip.replace('import android.app.Application',
+                          'import android.app.Application\nimport android.content.pm.PackageInfo\nimport android.content.pm.PackageManager\nimport android.os.Build', 1)
+    _ip_src = '            val sourcePackages = rootServiceRepository.getInstalledPackages()'
+    if _ip_src not in _ip:
+        sys.exit('installed repo source anchor miss')
+    _ip = _ip.replace(_ip_src, '            val sourcePackages = loadInstalledPackages()', 1)
+    _ip_tail = '''            Result.failure(error)
+        }
+    }
+}'''
+    if _ip_tail not in _ip:
+        sys.exit('installed repo tail anchor miss')
+    _ip = _ip.replace(_ip_tail, '''            Result.failure(error)
+        }
+    }
+
+    /** 主路径：进程内 PackageManager（与 kowsu 同一条路，毫秒级）；仅多用户/工作资料场景才回退 root 服务。 */
+    @Suppress("DEPRECATION")
+    private suspend fun loadInstalledPackages(): List<PackageInfo> = withContext(Dispatchers.IO) {
+        if (!hasMultipleUsers()) {
+            val localPackages = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))
+                } else {
+                    packageManager.getInstalledPackages(0)
+                }
+            }.getOrNull()
+            if (!localPackages.isNullOrEmpty()) return@withContext localPackages
+        }
+        rootServiceRepository.getInstalledPackages()
+    }
+
+    private fun hasMultipleUsers(): Boolean = runCatching {
+        val userManager = application.getSystemService(android.os.UserManager::class.java)
+        (userManager?.userProfiles?.size ?: 1) > 1
+    }.getOrDefault(false)
+}''', 1)
+    open(_pip, 'w', encoding='utf-8').write(_ip)
+print('installed repo local pms ok')
+
+_ppr = 'app/src/main/java/org/bakasu/bakasu/data/profile/ProfileRepository.kt'
+_pr = open(_ppr, encoding='utf-8').read()
+if 'getAllowedUids' not in _pr:
+    _pr_anchor = '    suspend fun getUserName(uid: Int): String? ='
+    if _pr_anchor not in _pr:
+        sys.exit('profile repo anchor miss')
+    _pr = _pr.replace(_pr_anchor, '''    /** 读一次 ksud 输出的已授权 uid 名单；失败返回 null，调用方回退为全量取详情。 */
+    suspend fun getAllowedUids(): Set<Int>? = withContext(Dispatchers.IO) {
+        runCatching {
+            val shell = ksuCliRepository.getRootShell()
+            val output = com.topjohnwu.superuser.ShellUtils.fastCmd(
+                shell,
+                "${ksuCliRepository.getKsuDaemonPath()} allowlist-uids",
+            )
+            val uids = output.lineSequence()
+                .flatMap { line -> line.split(',').asSequence() }
+                .mapNotNull { token -> token.trim().toIntOrNull() }
+                .toSet()
+            if (uids.isEmpty()) null else uids
+        }.getOrNull()
+    }
+
+''' + _pr_anchor, 1)
+    open(_ppr, 'w', encoding='utf-8').write(_pr)
+print('allowed uids ok')
+
+_psu = 'app/src/main/java/org/bakasu/bakasu/data/packageinfo/SuperUserRepository.kt'
+_su = open(_psu, encoding='utf-8').read()
+if 'allowedUids' not in _su:
+    _su_old = '''                val normalGroups = kotlinx.coroutines.coroutineScope {
+                    val _scope = this
+                    apps.groupBy(InstalledApp::uid).map { (uid, uidApps) ->
+                        _scope.async(Dispatchers.IO) {
+                            val sorted = uidApps.sortedBy(InstalledApp::label)
+                            val primary = sorted.first()
+                            val profile = profileRepository.getProfileSnapshot(primary.packageName, uid)
+                            InstalledAppGroup(
+                                uid = uid,
+                                primaryPackageName = primary.packageName,
+                                apps = sorted,
+                                profile = profile.profile,
+                                userName = profileRepository.getUserName(uid),
+                                shouldUmount = profile.shouldUmount,
+                            )
+                        }
+                    }.awaitAll()
+                }'''
+    _su_new = '''                val allowedUids = profileRepository.getAllowedUids()
+                val normalGroups = kotlinx.coroutines.coroutineScope {
+                    val _scope = this
+                    apps.groupBy(InstalledApp::uid).map { (uid, uidApps) ->
+                        _scope.async(Dispatchers.IO) {
+                            val sorted = uidApps.sortedBy(InstalledApp::label)
+                            val primary = sorted.first()
+                            if (allowedUids != null && uid !in allowedUids) {
+                                InstalledAppGroup(
+                                    uid = uid,
+                                    primaryPackageName = primary.packageName,
+                                    apps = sorted,
+                                )
+                            } else {
+                                val profile = profileRepository.getProfileSnapshot(primary.packageName, uid)
+                                InstalledAppGroup(
+                                    uid = uid,
+                                    primaryPackageName = primary.packageName,
+                                    apps = sorted,
+                                    profile = profile.profile,
+                                    userName = profileRepository.getUserName(uid),
+                                    shouldUmount = profile.shouldUmount,
+                                )
+                            }
+                        }
+                    }.awaitAll()
+                }'''
+    if _su_old not in _su:
+        sys.exit('superuser groups v97 anchor miss')
+    _su = _su.replace(_su_old, _su_new, 1)
+    open(_psu, 'w', encoding='utf-8').write(_su)
+print('superuser allowlist ok')
