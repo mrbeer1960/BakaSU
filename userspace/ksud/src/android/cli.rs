@@ -173,9 +173,6 @@ enum Commands {
         args: Vec<String>,
     },
 
-    /// Print allowlisted uids (comma separated)
-    AllowlistUids {},
-
     /// Sync OPPO inte.ko module hash table (inte.ko_sync compatible)
     InteSync {
         /// only check, do not write anything
@@ -636,7 +633,6 @@ pub fn run() -> Result<()> {
         Commands::Susfs(args) => crate::android::susfs::cli::run_main(args),
         Commands::Kpm { args } => crate::android::kpm::run_main(args),
         Commands::InteSync { check } => crate::android::inte_sync::run_main(check),
-        Commands::AllowlistUids {} => crate::android::allowlist::run_main(),
         Commands::PostFsData => init_event::on_post_fs_data(),
         Commands::BootCompleted => {
             init_event::on_boot_completed();
