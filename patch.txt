@@ -2247,20 +2247,9 @@ if 'getAllowedUids' not in _pr:
     _pr_anchor = '    suspend fun getUserName(uid: Int): String? ='
     if _pr_anchor not in _pr:
         sys.exit('profile repo anchor miss')
-    _pr = _pr.replace(_pr_anchor, '''    /** 读一次 ksud 输出的已授权 uid 名单；失败返回 null，调用方回退为全量取详情。 */
+    _pr = _pr.replace(_pr_anchor, '''    /** 直接向内核 ioctl 读一次已授权 uid 名单（与 kowsu 同级，无 shell）；失败返回 null，调用方回退为全量取详情。 */
     suspend fun getAllowedUids(): Set<Int>? = withContext(Dispatchers.IO) {
-        runCatching {
-            val shell = ksuCliRepository.getRootShell()
-            val output = com.topjohnwu.superuser.ShellUtils.fastCmd(
-                shell,
-                "${ksuCliRepository.getKsuDaemonPath()} allowlist-uids",
-            )
-            val uids = output.lineSequence()
-                .flatMap { line -> line.split(',').asSequence() }
-                .mapNotNull { token -> token.trim().toIntOrNull() }
-                .toSet()
-            if (uids.isEmpty()) null else uids
-        }.getOrNull()
+        runCatching { Natives.getAllowlistUids()?.toSet() }.getOrNull()
     }
 
 ''' + _pr_anchor, 1)
@@ -2320,3 +2309,58 @@ if 'allowedUids' not in _su:
     _su = _su.replace(_su_old, _su_new, 1)
     open(_psu, 'w', encoding='utf-8').write(_su)
 print('superuser allowlist ok')
+
+_pjn = 'app/src/main/cpp/jni.c'
+_jn = open(_pjn, encoding='utf-8').read()
+if 'getAllowlistUids' not in _jn:
+    _jn_anchor = 'NativeBridgeNP(isSafeMode, jboolean) {'
+    if _jn_anchor not in _jn:
+        sys.exit('jni anchor miss')
+    _jn = _jn.replace(_jn_anchor, '''NativeBridgeNP(getAllowlistUids, jintArray) {
+    struct ksu_new_get_allow_list_cmd probe = { 0 };
+    if (!get_allow_list(&probe)) {
+        return NULL;
+    }
+    if (probe.total_count == 0) {
+        return GetEnvironment()->NewIntArray(env, 0);
+    }
+    size_t bytes = sizeof(struct ksu_new_get_allow_list_cmd) + (size_t) probe.total_count * sizeof(__u32);
+    struct ksu_new_get_allow_list_cmd *cmd = (struct ksu_new_get_allow_list_cmd *) calloc(1, bytes);
+    if (cmd == NULL) {
+        return NULL;
+    }
+    cmd->count = probe.total_count;
+    jintArray result = NULL;
+    if (get_allow_list(cmd)) {
+        jint count = (jint) cmd->count;
+        if (count > (jint) probe.total_count) {
+            count = (jint) probe.total_count;
+        }
+        result = GetEnvironment()->NewIntArray(env, count);
+        if (result != NULL && count > 0) {
+            GetEnvironment()->SetIntArrayRegion(env, result, 0, count, (const jint *) cmd->uids);
+        }
+    }
+    free(cmd);
+    return result;
+}
+
+''' + _jn_anchor, 1)
+    open(_pjn, 'w', encoding='utf-8').write(_jn)
+print('allowlist jni ok')
+
+_pna = 'app/src/main/java/org/bakasu/bakasu/Natives.kt'
+_na = open(_pna, encoding='utf-8').read()
+if 'getAllowlistUids' not in _na:
+    _na_anchor = '    external fun getSuperuserCount(): Int'
+    if _na_anchor not in _na:
+        sys.exit('natives anchor miss')
+    _na = _na.replace(_na_anchor, _na_anchor + '''
+
+    /**
+     * 一次性读取内核 allowlist 的已授权 uid 名单
+     * @return uid 数组；失败返回 null
+     */
+    external fun getAllowlistUids(): IntArray?''', 1)
+    open(_pna, 'w', encoding='utf-8').write(_na)
+print('allowlist natives ok')
