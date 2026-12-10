@@ -1914,3 +1914,77 @@ if _old_groups in _sr:
     print('superuser parallel ok')
 else:
     sys.exit('superuser groups block miss')
+
+
+# ===== A. 音量键：Activity 层兜底消费（Compose 预览仍会被系统先处理）=====
+_pgk = 'app/src/main/java/org/bakasu/bakasu/ui/util/VolumeKeyGuard.kt'
+_os.makedirs('app/src/main/java/org/bakasu/bakasu/ui/util', exist_ok=True)
+open(_pgk, 'w', encoding='utf-8').write('''package org.bakasu.bakasu.ui.util
+
+/** 刷写/执行页在前台时置为 true：Activity 层直接吞掉音量键，避免系统调音量。 */
+object VolumeKeyGuard {
+    @Volatile
+    var active: Boolean = false
+}
+''')
+
+_pma = 'app/src/main/java/org/bakasu/bakasu/ui/MainActivity.kt'
+_ma = open(_pma, encoding='utf-8').read()
+if 'dispatchKeyEvent' not in _ma:
+    _anchor = '    override fun onNewIntent(intent: Intent) {'
+    if _anchor not in _ma:
+        sys.exit('MainActivity anchor miss')
+    _ma = _ma.replace(_anchor, '''    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (org.bakasu.bakasu.ui.util.VolumeKeyGuard.active) {
+            if (event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP ||
+                event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
+            ) {
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+''' + _anchor, 1)
+    open(_pma, 'w', encoding='utf-8').write(_ma)
+
+_pfsc = 'app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+_fsc = open(_pfsc, encoding='utf-8').read()
+_old1 = '''        KeyEventBlocker { it.key == Key.VolumeDown || it.key == Key.VolumeUp }'''
+if _old1 not in _fsc:
+    sys.exit('flash blocker anchor miss')
+_fsc = _fsc.replace(_old1, _old1 + '''
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            org.bakasu.bakasu.ui.util.VolumeKeyGuard.active = true
+            onDispose { org.bakasu.bakasu.ui.util.VolumeKeyGuard.active = false }
+        }''', 1)
+open(_pfsc, 'w', encoding='utf-8').write(_fsc)
+
+_pmao = 'app/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+_mao = open(_pmao, encoding='utf-8').read()
+_old2 = '''        KeyEventBlocker {
+            it.key == Key.VolumeDown || it.key == Key.VolumeUp
+        }'''
+if _old2 not in _mao:
+    sys.exit('maction blocker anchor miss')
+_mao = _mao.replace(_old2, _old2 + '''
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            org.bakasu.bakasu.ui.util.VolumeKeyGuard.active = true
+            onDispose { org.bakasu.bakasu.ui.util.VolumeKeyGuard.active = false }
+        }''', 1)
+open(_pmao, 'w', encoding='utf-8').write(_mao)
+print('volume guard ok')
+
+
+# ===== B. 超级用户：有缓存就不再全量重读（kowsu 的缓存语义）=====
+_psuv = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/SuperUserViewModel.kt'
+_uv = open(_psuv, encoding='utf-8').read()
+_oldv = '            SuperUserUiAction.LoadInitialData -> if (refreshJob == null || sourceState.value.loadFailure != null) refresh()'
+if _oldv not in _uv:
+    sys.exit('superuser initial anchor miss')
+_uv = _uv.replace(_oldv, '''            SuperUserUiAction.LoadInitialData -> {
+                val cached = sourceState.value
+                if (refreshJob?.isActive != true && (!cached.hasLoaded || cached.loadFailure != null)) refresh()
+            }''', 1)
+open(_psuv, 'w', encoding='utf-8').write(_uv)
+print('superuser cache ok')
