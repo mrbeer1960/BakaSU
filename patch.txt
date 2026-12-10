@@ -2082,3 +2082,42 @@ _uv2 = _uv2.replace('''                if (result == AllowlistOperationResult.Su
                 }''', 1)
 open(_psuv2, 'w', encoding='utf-8').write(_uv2)
 print('viewmodel dirty ok')
+
+
+# ===== E. 拼音转写记忆化（LRU）=====
+_ptt = 'app/src/main/java/org/bakasu/bakasu/domain/usecase/TransliterateTextUseCase.kt'
+open(_ptt, 'w', encoding='utf-8').write('''package org.bakasu.bakasu.domain.usecase
+
+import org.bakasu.bakasu.domain.text.TextTransliterator
+
+class TransliterateTextUseCase(private val transliterator: TextTransliterator) {
+    private val cache = object : LinkedHashMap<String, String>(512, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+            size > 512
+    }
+
+    @Synchronized
+    operator fun invoke(value: String): String {
+        cache[value]?.let { return it }
+        return transliterator.transliterate(value).also { cache[value] = it }
+    }
+
+    @Synchronized
+    fun clearCache() {
+        cache.clear()
+    }
+}
+''')
+print('transliterate cache ok')
+
+
+# ===== F. 超级用户列表：组装移到后台线程 =====
+_psuv3 = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/SuperUserViewModel.kt'
+_uv3 = open(_psuv3, encoding='utf-8').read()
+_old3 = '    }.stateIn(viewModelScope, SharingStarted.Eagerly, SuperUserUiState())'
+if _old3 not in _uv3:
+    sys.exit('superuser stateIn anchor miss')
+_uv3 = _uv3.replace(_old3, '''    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SuperUserUiState())''', 1)
+open(_psuv3, 'w', encoding='utf-8').write(_uv3)
+print('superuser background build ok')
