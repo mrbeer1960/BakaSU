@@ -2112,6 +2112,9 @@ _uv3 = open(_psuv3, encoding='utf-8').read()
 _old3 = '    }.stateIn(viewModelScope, SharingStarted.Eagerly, SuperUserUiState())'
 if _old3 not in _uv3:
     sys.exit('superuser stateIn anchor miss')
+if 'import kotlinx.coroutines.flow.flowOn' not in _uv3:
+    _uv3 = _uv3.replace('import kotlinx.coroutines.flow.combine',
+                        'import kotlinx.coroutines.flow.combine\nimport kotlinx.coroutines.flow.flowOn', 1)
 _uv3 = _uv3.replace(_old3, '''    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, SuperUserUiState())''', 1)
 open(_psuv3, 'w', encoding='utf-8').write(_uv3)
