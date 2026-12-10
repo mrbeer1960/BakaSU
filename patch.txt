@@ -2101,11 +2101,6 @@ class TransliterateTextUseCase(private val transliterator: TextTransliterator) {
         cache[value]?.let { return it }
         return transliterator.transliterate(value).also { cache[value] = it }
     }
-
-    @Synchronized
-    fun clearCache() {
-        cache.clear()
-    }
 }
 ''')
 print('transliterate cache ok')
