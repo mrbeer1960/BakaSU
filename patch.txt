@@ -2119,3 +2119,62 @@ _uv3 = _uv3.replace(_old3, '''    }.flowOn(kotlinx.coroutines.Dispatchers.Defaul
         .stateIn(viewModelScope, SharingStarted.Eagerly, SuperUserUiState())''', 1)
 open(_psuv3, 'w', encoding='utf-8').write(_uv3)
 print('superuser background build ok')
+
+
+# ===== G(2). 复用 root 服务连接（只替换 getInstalledPackages，保留 readPackages）=====
+_prsr2 = 'app/src/main/java/org/bakasu/bakasu/data/packageinfo/RootServiceRepository.kt'
+_rsr2 = open(_prsr2, encoding='utf-8').read()
+_a = _rsr2.index('    suspend fun getInstalledPackages(')
+_b = _rsr2.index('    private fun readPackages(')
+NEW2 = '''    private var cachedShell: Shell? = null
+    private var cachedBinding: Binding? = null
+
+    suspend fun getInstalledPackages(): List<PackageInfo> = requestMutex.withLock {
+        withContext(Dispatchers.IO) {
+            try {
+                readPackages(ensureBinding().binder)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                resetService()
+                try {
+                    readPackages(ensureBinding().binder)
+                } catch (retryError: CancellationException) {
+                    throw retryError
+                } catch (retryError: Throwable) {
+                    throw RootServiceException(SuperUserLoadFailure.PACKAGE_LOAD_FAILED, retryError)
+                }
+            }
+        }
+    }
+
+    private suspend fun ensureBinding(): Binding {
+        cachedBinding?.let { return it }
+        val shell = try {
+            ksuCliRepository.createRootShell()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw RootServiceException(SuperUserLoadFailure.SERVICE_START_FAILED, error)
+        }
+        if (!shell.isRoot) {
+            runCatching { shell.close() }
+            throw RootServiceException(SuperUserLoadFailure.ROOT_ACCESS_REQUIRED)
+        }
+        val binding = connectService(shell)
+        cachedShell = shell
+        cachedBinding = binding
+        return binding
+    }
+
+    private suspend fun resetService() {
+        cachedBinding?.let { binding -> runCatching { unbind(binding.connection) } }
+        cachedBinding = null
+        cachedShell?.let { shell -> runCatching { shell.close() } }
+        cachedShell = null
+    }
+
+'''
+_rsr2 = _rsr2[:_a] + NEW2 + _rsr2[_b:]
+open(_prsr2, 'w', encoding='utf-8').write(_rsr2)
+print('root service reuse v2 ok')
