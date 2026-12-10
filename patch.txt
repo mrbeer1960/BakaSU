@@ -1888,8 +1888,9 @@ _old_groups = '''                val normalGroups = apps.groupBy(InstalledApp::u
                     )
                 }'''
 _new_groups = '''                val normalGroups = kotlinx.coroutines.coroutineScope {
+                    val _scope = this
                     apps.groupBy(InstalledApp::uid).map { (uid, uidApps) ->
-                        kotlinx.coroutines.async(Dispatchers.IO) {
+                        _scope.async(Dispatchers.IO) {
                             val sorted = uidApps.sortedBy(InstalledApp::label)
                             val primary = sorted.first()
                             val profile = profileRepository.getProfileSnapshot(primary.packageName, uid)
@@ -1908,7 +1909,7 @@ if _old_groups in _sr:
     _sr = _sr.replace(_old_groups, _new_groups, 1)
     if 'import kotlinx.coroutines.awaitAll' not in _sr:
         _sr = _sr.replace('import kotlinx.coroutines.Dispatchers',
-                          'import kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.awaitAll', 1)
+                          'import kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.async\nimport kotlinx.coroutines.awaitAll', 1)
     open(_psr, 'w', encoding='utf-8').write(_sr)
     print('superuser parallel ok')
 else:
