@@ -2608,5 +2608,10 @@ if 'private var refresher' not in _s101:
     }
 
     private suspend fun doRefresh(): Result<Unit> {''', 1)
+    _s101 = _s101.replace("""    private suspend fun doRefresh(): Result<Unit> {
+        mutableState.update { it.copy(refreshing = true, loadingProgress = 0f, loadFailure = null) }
+        try {""", """    private suspend fun doRefresh(): Result<Unit> {
+        mutableState.update { it.copy(refreshing = true, loadingProgress = 0f, loadFailure = null) }
+        return try {""", 1)
     open(_psr101, 'w', encoding='utf-8').write(_s101)
 print('refresh share ok')
