@@ -2585,20 +2585,6 @@ if 'superUserRepositoryWarmup' not in _app:
     open(_papp, 'w', encoding='utf-8').write(_app)
 print('superuser warmup ok')
 
-_psuv100 = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/SuperUserViewModel.kt'
-_v100 = open(_psuv100, encoding='utf-8').read()
-_v100_old = '''                val cached = sourceState.value
-                if (refreshJob?.isActive != true &&
-                    (!cached.hasLoaded || cached.loadFailure != null || cached.needsRefresh || localNeedsRefresh)
-                ) {'''
-_v100_new = '''                val cached = sourceState.value
-                if (refreshJob?.isActive != true && !cached.refreshing &&
-                    (!cached.hasLoaded || cached.loadFailure != null || cached.needsRefresh || localNeedsRefresh)
-                ) {'''
-if _v100_old not in _v100:
-    sys.exit('load initial warming guard anchor miss')
-open(_psuv100, 'w', encoding='utf-8').write(_v100.replace(_v100_old, _v100_new, 1))
-print('load initial warming guard ok')
 
 # ===== v101. 数据层共享进行中的刷新任务（kowsu loadApps 的复用语义）=====
 _psr101 = 'app/src/main/java/org/bakasu/bakasu/data/packageinfo/SuperUserRepository.kt'
