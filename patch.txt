@@ -2554,3 +2554,48 @@ if not _v99pat.search(_v99t):
     sys.exit('themes.xml Alt anchor miss')
 open(_v99th, 'w', encoding='utf-8').write(_v99pat.sub(_v99new, _v99t, count=1))
 print('splash resources via source ok')
+
+# ===== v100. 超级用户列表预热（与 kowsu 的 Application 预热一致）=====
+_papp = 'app/src/main/java/org/bakasu/bakasu/KernelSUApplication.kt'
+_app = open(_papp, encoding='utf-8').read()
+if 'superUserRepositoryWarmup' not in _app:
+    if 'import kotlinx.coroutines.launch' not in _app:
+        _app = _app.replace('import kotlinx.coroutines.runBlocking',
+                            'import kotlinx.coroutines.launch\nimport kotlinx.coroutines.runBlocking', 1)
+    _app_anchor = '''        runBlocking(Dispatchers.IO) {
+            koin.get<InitializeApplicationUseCase>()()
+        }
+    }
+}'''
+    if _app_anchor not in _app:
+        sys.exit('application warmup anchor miss')
+    _app = _app.replace(_app_anchor, '''        runBlocking(Dispatchers.IO) {
+            koin.get<InitializeApplicationUseCase>()()
+        }
+
+        // superUserRepositoryWarmup: 与 kowsu 一致，App 启动即预热超级用户列表
+        runCatching {
+            val warmScope = koin.get<kotlinx.coroutines.CoroutineScope>(org.bakasu.bakasu.di.applicationScopeQualifier)
+            warmScope.launch {
+                runCatching { koin.get<org.bakasu.bakasu.data.packageinfo.SuperUserRepository>().refresh() }
+            }
+        }
+    }
+}''', 1)
+    open(_papp, 'w', encoding='utf-8').write(_app)
+print('superuser warmup ok')
+
+_psuv100 = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/SuperUserViewModel.kt'
+_v100 = open(_psuv100, encoding='utf-8').read()
+_v100_old = '''                val cached = sourceState.value
+                if (refreshJob?.isActive != true &&
+                    (!cached.hasLoaded || cached.loadFailure != null || cached.needsRefresh || localNeedsRefresh)
+                ) {'''
+_v100_new = '''                val cached = sourceState.value
+                if (refreshJob?.isActive != true && !cached.refreshing &&
+                    (!cached.hasLoaded || cached.loadFailure != null || cached.needsRefresh || localNeedsRefresh)
+                ) {'''
+if _v100_old not in _v100:
+    sys.exit('load initial warming guard anchor miss')
+open(_psuv100, 'w', encoding='utf-8').write(_v100.replace(_v100_old, _v100_new, 1))
+print('load initial warming guard ok')
