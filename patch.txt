@@ -2762,3 +2762,111 @@ if 'previousModules' not in _r106:
     _r106 = _r106.replace(_r106_old, _r106_new, 1)
     open(_pmr106, 'w', encoding='utf-8').write(_r106)
 print('module update retain ok')
+
+# ===== v108. 模块更新检查改为按模块共享请求（kowsu updateInfoInFlight 模型），多轮可并行 =====
+_pmr108 = 'app/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
+_r108 = open(_pmr108, encoding='utf-8').read()
+if 'updateInFlight' not in _r108:
+    if 'import kotlinx.coroutines.CoroutineScope' not in _r108:
+        _r108 = _r108.replace('import kotlinx.coroutines.Dispatchers',
+                              'import kotlinx.coroutines.CoroutineScope\nimport kotlinx.coroutines.Deferred\nimport kotlinx.coroutines.Dispatchers', 1)
+    _r108 = _r108.replace('''    private val ksuCliRepository: KsuCliRepository,
+) {''', '''    private val ksuCliRepository: KsuCliRepository,
+    private val applicationScope: CoroutineScope,
+) {''', 1)
+    _r108 = _r108.replace('    private val updateMutex = Mutex()\n', '', 1)
+    _r108 = _r108.replace('''    private val updateRetryIntervalMillis = 60_000L''',
+                          '''    private val updateRetryIntervalMillis = 60_000L
+    private val updateInFlight = java.util.concurrent.ConcurrentHashMap<String, Deferred<Result<ModuleUpdateMetadata?>>>()''', 1)
+    _r108_start = _r108.find('    /** 网络更新检查')
+    _r108_end = _r108.find('    suspend fun calculateInstalledModuleSize')
+    if _r108_start < 0 or _r108_end < 0 or _r108_end <= _r108_start:
+        sys.exit('module refresh function anchor miss')
+    _r108_new = '''    /** 网络更新检查：按模块共享进行中的请求（kowsu 的 updateInfoInFlight 模型），多轮可并行且互不打断。 */
+    suspend fun refreshModuleUpdates(force: Boolean): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!networkStatusRepository.isAvailable()) return@withContext Result.success(false)
+        val modules = mutableInstalledModules.value.modules
+        if (modules.isEmpty()) return@withContext Result.success(false)
+        val now = android.os.SystemClock.elapsedRealtime()
+        val results = coroutineScope {
+            modules.map { module ->
+                async { checkModuleUpdateShared(module, force, now) }
+            }.awaitAll()
+        }
+        val byId = modules.mapIndexed { index, module -> module.id to results[index] }.toMap()
+        mutableInstalledModules.update { current ->
+            current.copy(
+                modules = current.modules.map { module ->
+                    val result = byId[module.id]
+                    if (result == null) module else module.copy(moduleUpdate = result.getOrNull() ?: module.moduleUpdate)
+                },
+            )
+        }
+        Result.success(results.any { it.exceptionOrNull() is LocalNetworkPermissionRequiredException })
+    }
+
+    private suspend fun checkModuleUpdateShared(
+        module: InstalledModule,
+        force: Boolean,
+        now: Long,
+    ): Result<ModuleUpdateMetadata?> {
+        val signature = ModuleUpdateSignature(
+            updateJson = module.updateJson,
+            versionCode = module.versionCode,
+            enabled = module.enabled,
+            update = module.update,
+            remove = module.remove,
+        )
+        val cached = updateCache[module.id]
+        if (!force && cached != null && cached.first == signature) {
+            return Result.success(cached.second)
+        }
+        if (!force && (updateFailedAt[module.id]?.let { it > now } ?: false)) {
+            return Result.success(module.moduleUpdate)
+        }
+        if (force) {
+            updateInFlight.remove(module.id)?.cancel()
+        }
+        val existing = if (force) null else updateInFlight[module.id]?.takeIf { it.isActive }
+        val task = existing ?: applicationScope.async {
+            runCatching { checkUpdate(module.updateJson, module.versionCode).getOrThrow() }
+        }.also { updateInFlight[module.id] = it }
+        val result = runCatching { task.await() }.getOrElse { Result.failure(it) }
+        if (result.isSuccess) {
+            updateCache[module.id] = signature to result.getOrNull()
+            updateFailedAt.remove(module.id)
+        } else {
+            updateFailedAt[module.id] = now + updateRetryIntervalMillis
+        }
+        return result
+    }
+
+'''
+    _r108 = _r108[:_r108_start] + _r108_new + _r108[_r108_end:]
+    open(_pmr108, 'w', encoding='utf-8').write(_r108)
+print('module update in-flight model ok')
+
+_pdi108 = 'app/src/main/java/org/bakasu/bakasu/di/AppModules.kt'
+_d108 = open(_pdi108, encoding='utf-8').read()
+if 'singleOf(::ModuleRepository)' in _d108:
+    _d108 = _d108.replace('    singleOf(::ModuleRepository)',
+                          '    single { ModuleRepository(get(), get(), get(), get(applicationScopeQualifier)) }', 1)
+    open(_pdi108, 'w', encoding='utf-8').write(_d108)
+print('module repository di ok')
+
+_pmv108 = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/ModuleViewModel.kt'
+_v108 = open(_pmv108, encoding='utf-8').read()
+_v108_old = '''                if (force) {
+                    running?.cancel()
+                } else if (running != null) {
+                    // 已有进行中的检查：不打断它，等它结束后再补一轮；缓存命中的模块不会重发请求，
+                    // 只有新增或签名变化的模块才会真正联网（与 kowsu 的 updateInfoInFlight 效果一致）
+                    running.join()
+                }'''
+_v108_new = '''                if (force) {
+                    running?.cancel()
+                }'''
+if _v108_old in _v108:
+    _v108 = _v108.replace(_v108_old, _v108_new, 1)
+    open(_pmv108, 'w', encoding='utf-8').write(_v108)
+print('module viewmodel parallel ok')
