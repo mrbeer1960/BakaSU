@@ -2615,3 +2615,55 @@ if 'private var refresher' not in _s101:
         return try {""", 1)
     open(_psr101, 'w', encoding='utf-8').write(_s101)
 print('refresh share ok')
+
+# ===== v105. 模块更新检查对齐 kowsu：5 秒总预算 + 60 秒失败冷却 =====
+_pmr105 = 'app/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
+_m105 = open(_pmr105, encoding='utf-8').read()
+if 'updateFailedAt' not in _m105:
+    _m105 = _m105.replace(
+        '    private val updateCache = mutableMapOf<String, Pair<ModuleUpdateSignature, ModuleUpdateMetadata?>>()',
+        '    private val updateCache = java.util.concurrent.ConcurrentHashMap<String, Pair<ModuleUpdateSignature, ModuleUpdateMetadata?>>()\n'
+        '    private val updateFailedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()\n'
+        '    private val updateRetryIntervalMillis = 60_000L', 1)
+    _m105_old = '''                        val cached = updateCache[module.id]
+                        if (!force && cached != null && cached.first == signature) {
+                            Result.success(cached.second)
+                        } else {
+                            checkUpdate(module.updateJson, module.versionCode).onSuccess { metadata ->
+                                updateCache[module.id] = signature to metadata
+                            }
+                        }'''
+    _m105_new = '''                        val cached = updateCache[module.id]
+                        val coolingDown = !force && (updateFailedAt[module.id]?.let { it > now } ?: false)
+                        if (!force && cached != null && cached.first == signature) {
+                            Result.success(cached.second)
+                        } else if (coolingDown) {
+                            Result.success(module.moduleUpdate)
+                        } else {
+                            checkUpdate(module.updateJson, module.versionCode).also { result ->
+                                if (result.isSuccess) {
+                                    updateCache[module.id] = signature to result.getOrNull()
+                                    updateFailedAt.remove(module.id)
+                                } else {
+                                    updateFailedAt[module.id] = now + updateRetryIntervalMillis
+                                }
+                            }
+                        }'''
+    if _m105_old not in _m105:
+        sys.exit('module refresh anchor miss')
+    _m105 = _m105.replace(_m105_old, _m105_new, 1)
+    _m105_old2 = '''            val modules = mutableInstalledModules.value.modules
+            if (modules.isEmpty()) return@withContext Result.success(false)'''
+    _m105_new2 = '''            val modules = mutableInstalledModules.value.modules
+            if (modules.isEmpty()) return@withContext Result.success(false)
+            val now = android.os.SystemClock.elapsedRealtime()'''
+    if _m105_old2 not in _m105:
+        sys.exit('module refresh now anchor miss')
+    _m105 = _m105.replace(_m105_old2, _m105_new2, 1)
+    _m105_old3 = 'return networkRequestRepository.fetch(url, detectLocalNetworkPermission = true).mapCatching { body ->'
+    _m105_new3 = 'return networkRequestRepository.fetch(url, callTimeoutSeconds = 5, detectLocalNetworkPermission = true).mapCatching { body ->'
+    if _m105_old3 not in _m105:
+        sys.exit('module check timeout anchor miss')
+    _m105 = _m105.replace(_m105_old3, _m105_new3, 1)
+    open(_pmr105, 'w', encoding='utf-8').write(_m105)
+print('module update parity ok')
