@@ -2667,3 +2667,97 @@ if 'updateFailedAt' not in _m105:
     _m105 = _m105.replace(_m105_old3, _m105_new3, 1)
     open(_pmr105, 'w', encoding='utf-8').write(_m105)
 print('module update parity ok')
+
+# ===== v106. 模块页与 kowsu 完全一致：进行中检查复用 + 列表重建保留更新标记 =====
+_pmv106 = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/ModuleViewModel.kt'
+_v106 = open(_pmv106, encoding='utf-8').read()
+if 'updateCheckJob' not in _v106:
+    _v106_old = '''    private var fetchJob: Job? = null
+
+    private fun fetchModuleList(mode: UpdateCheck) {
+        fetchJob?.cancel()
+        fetchJob = viewModelScope.launch {
+            coroutineScope {
+                refreshLocalModules()
+                    .onSuccess {
+                        controls.update { it.copy(isNeedRefresh = false) }
+                        mutableEvents.tryEmit(ModuleUiEvent.RefreshCompleted)
+                    }
+                    .onFailure { error ->
+                        mutableEvents.tryEmit(ModuleUiEvent.Error(error.message.orEmpty()))
+                    }
+                if (mode == UpdateCheck.Skip || !isModuleUpdateCheckEnabled()) return@coroutineScope
+                val awaited = mode == UpdateCheck.Await || mode == UpdateCheck.Force
+                val job = launch {
+                    refreshModuleUpdates(force = mode == UpdateCheck.Force).onSuccess { needsPermission ->
+                        if (needsPermission) mutableEvents.emit(ModuleUiEvent.LocalNetworkPermissionRequired)
+                    }
+                }
+                if (awaited) job.join()
+            }
+        }
+    }'''
+    _v106_new = '''    private var fetchJob: Job? = null
+    private var updateCheckJob: Job? = null
+
+    private fun fetchModuleList(mode: UpdateCheck) {
+        fetchJob?.cancel()
+        fetchJob = viewModelScope.launch {
+            coroutineScope {
+                refreshLocalModules()
+                    .onSuccess {
+                        controls.update { it.copy(isNeedRefresh = false) }
+                        mutableEvents.tryEmit(ModuleUiEvent.RefreshCompleted)
+                    }
+                    .onFailure { error ->
+                        mutableEvents.tryEmit(ModuleUiEvent.Error(error.message.orEmpty()))
+                    }
+                if (mode == UpdateCheck.Skip || !isModuleUpdateCheckEnabled()) return@coroutineScope
+                val force = mode == UpdateCheck.Force
+                val running = updateCheckJob?.takeIf { it.isActive }
+                if (force) {
+                    running?.cancel()
+                } else if (running != null) {
+                    // 已有进行中的更新检查：直接复用它的结果，不重复发请求（同 kowsu 的 updateInfoInFlight）
+                    return@coroutineScope
+                }
+                val job = viewModelScope.launch {
+                    refreshModuleUpdates(force = force).onSuccess { needsPermission ->
+                        if (needsPermission) mutableEvents.emit(ModuleUiEvent.LocalNetworkPermissionRequired)
+                    }
+                }
+                updateCheckJob = job
+                if (mode == UpdateCheck.Await || force) job.join()
+            }
+        }
+    }'''
+    if _v106_old not in _v106:
+        sys.exit('module viewmodel fetch anchor miss')
+    _v106 = _v106.replace(_v106_old, _v106_new, 1)
+    open(_pmv106, 'w', encoding='utf-8').write(_v106)
+print('module update inflight ok')
+
+_pmr106 = 'app/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
+_r106 = open(_pmr106, encoding='utf-8').read()
+if 'previousModules' not in _r106:
+    _r106_old = "                val modules = parseModules(ksuCliRepository.listModules())"
+    _r106_new = '''                val previousModules = mutableInstalledModules.value.modules.associateBy { it.id }
+                val modules = parseModules(ksuCliRepository.listModules()).map { module ->
+                    val previous = previousModules[module.id]
+                    if (previous != null &&
+                        previous.updateJson == module.updateJson &&
+                        previous.versionCode == module.versionCode &&
+                        previous.enabled == module.enabled &&
+                        previous.update == module.update &&
+                        previous.remove == module.remove
+                    ) {
+                        module.copy(moduleUpdate = previous.moduleUpdate)
+                    } else {
+                        module
+                    }
+                }'''
+    if _r106_old not in _r106:
+        sys.exit('module repository parse anchor miss')
+    _r106 = _r106.replace(_r106_old, _r106_new, 1)
+    open(_pmr106, 'w', encoding='utf-8').write(_r106)
+print('module update retain ok')
