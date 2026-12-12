@@ -2718,8 +2718,9 @@ if 'updateCheckJob' not in _v106:
                 if (force) {
                     running?.cancel()
                 } else if (running != null) {
-                    // 已有进行中的更新检查：直接复用它的结果，不重复发请求（同 kowsu 的 updateInfoInFlight）
-                    return@coroutineScope
+                    // 已有进行中的检查：不打断它，等它结束后再补一轮；缓存命中的模块不会重发请求，
+                    // 只有新增或签名变化的模块才会真正联网（与 kowsu 的 updateInfoInFlight 效果一致）
+                    running.join()
                 }
                 val job = viewModelScope.launch {
                     refreshModuleUpdates(force = force).onSuccess { needsPermission ->
