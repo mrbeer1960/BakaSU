@@ -53,6 +53,9 @@ jobs:
       run: |
         cd kernel
 
+        KSUV=$(tr -d '[:space:]' < "$GITHUB_WORKSPACE/version.txt")
+        export KSU_LOCAL_VERSION=$((KSUV - 30700))
+
         echo "=== Building kernelsu.ko for KMI: ${{ inputs.kmi }} ==="
 
         EXTRA_ARGS=""
@@ -68,7 +71,7 @@ jobs:
           EXTRA_ARGS="KSU_EXPECTED_PR_BUILD_SIZE=$EXPECTED_PR_BUILD_SIZE KSU_EXPECTED_PR_BUILD_HASH=$EXPECTED_PR_BUILD_HASH"
         fi
 
-        CONFIG_KSU=m CONFIG_KSU_MULTI_MANAGER_SUPPORT=n CONFIG_KSU_TRACEPOINT_HOOK=y CC=clang make $EXTRA_ARGS
+        CONFIG_KSU=m CONFIG_KSU_MULTI_MANAGER_SUPPORT=n CONFIG_KSU_TRACEPOINT_HOOK=y CC=clang make KSU_LOCAL_VERSION=$KSU_LOCAL_VERSION $EXTRA_ARGS
         
         echo "=== Build completed ==="
         # Create output directory in GitHub workspace
@@ -99,6 +102,9 @@ jobs:
         EXPECTED_PR_BUILD_HASH: ${{ inputs.expected_pr_build_hash }}
       run: |
         cd kernel
+
+        KSUV=$(tr -d '[:space:]' < "$GITHUB_WORKSPACE/version.txt")
+        export KSU_LOCAL_VERSION=$((KSUV - 30700))
 
         echo "=== Preparing KDIR for x64 ==="
 
@@ -147,9 +153,9 @@ jobs:
         MDIR=$(realpath .)
 
         if [ "$kmi" == "android17-6.18" ]; then
-          make -C $KDIR M=$MDIR MO=$MDIR compile_commands.json modules CONFIG_KSU=m CONFIG_KSU_MULTI_MANAGER_SUPPORT=n CONFIG_KSU_TRACEPOINT_HOOK=y CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=y $EXTRA_ARGS
+          make -C $KDIR M=$MDIR MO=$MDIR compile_commands.json modules CONFIG_KSU=m CONFIG_KSU_MULTI_MANAGER_SUPPORT=n CONFIG_KSU_TRACEPOINT_HOOK=y CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=y KSU_LOCAL_VERSION=$KSU_LOCAL_VERSION $EXTRA_ARGS
         else
-          make -C $KDIR M=$MDIR src=$MDIR compile_commands.json modules CONFIG_KSU=m CONFIG_KSU_MULTI_MANAGER_SUPPORT=n CONFIG_KSU_TRACEPOINT_HOOK=y CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=y $EXTRA_ARGS
+          make -C $KDIR M=$MDIR src=$MDIR compile_commands.json modules CONFIG_KSU=m CONFIG_KSU_MULTI_MANAGER_SUPPORT=n CONFIG_KSU_TRACEPOINT_HOOK=y CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=y KSU_LOCAL_VERSION=$KSU_LOCAL_VERSION $EXTRA_ARGS
         fi
 
         echo "=== Build completed ==="
