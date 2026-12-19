@@ -2876,3 +2876,26 @@ if 'compactCenter = true' not in _m109:
         titleOffsetX = (-4.7).dp,''', 1)
     open(_pmao109, 'w', encoding='utf-8').write(_m109)
 print('exec topbar pinned ok')
+
+# ===== v110. 修正执行页顶栏状态：pinnedScrollBehavior 必须带初始 -154f 状态（默认 heightOffsetLimit=-Float.MAX_VALUE 会把顶栏整条移出可视区）=====
+_pmao110 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+_m110 = open(_pmao110, encoding='utf-8').read()
+if 'rememberTopAppBarState(' not in _m110:
+    _old_launch = '''    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    LaunchedEffect(Unit) {
+        scrollBehavior.state.heightOffset = scrollBehavior.state.heightOffsetLimit
+    }'''
+    _new_launch = '''    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(
+        rememberTopAppBarState(
+            initialHeightOffset = -154f,
+            initialHeightOffsetLimit = -154f,
+        ),
+    )'''
+    if _old_launch not in _m110:
+        sys.exit('exec topbar state anchor miss')
+    _m110 = _m110.replace(_old_launch, _new_launch, 1)
+    if 'import androidx.compose.material3.rememberTopAppBarState' not in _m110:
+        _m110 = _m110.replace('import androidx.compose.material3.TopAppBarDefaults',
+                              'import androidx.compose.material3.TopAppBarDefaults\nimport androidx.compose.material3.rememberTopAppBarState', 1)
+    open(_pmao110, 'w', encoding='utf-8').write(_m110)
+print('exec topbar state ok')
