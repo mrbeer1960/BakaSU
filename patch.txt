@@ -2859,3 +2859,20 @@ if _v108_old in _v108:
     _v108 = _v108.replace(_v108_old, _v108_new, 1)
     open(_pmv108, 'w', encoding='utf-8').write(_v108)
 print('module viewmodel parallel ok')
+
+# ===== v109. 执行页顶栏固定：CenterAligned + pinned（与刷写页一致，日志下滑不再展开大字）=====
+_pmao109 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+_m109 = open(_pmao109, encoding='utf-8').read()
+if 'compactCenter = true' not in _m109:
+    if 'TopAppBarDefaults.exitUntilCollapsedScrollBehavior()' not in _m109:
+        sys.exit('exec topbar scroll anchor miss')
+    _m109 = _m109.replace('    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()',
+                          '    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()', 1)
+    if 'centerTitle = true,\n        titleOffsetX = (-4.7).dp,' not in _m109:
+        sys.exit('exec topbar center anchor miss')
+    _m109 = _m109.replace('''        centerTitle = true,
+        titleOffsetX = (-4.7).dp,''', '''        centerTitle = true,
+        compactCenter = true,
+        titleOffsetX = (-4.7).dp,''', 1)
+    open(_pmao109, 'w', encoding='utf-8').write(_m109)
+print('exec topbar pinned ok')
