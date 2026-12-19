@@ -1,5 +1,5 @@
 import sys
-b='app/src/main/java/org/bakasu/bakasu/ui/screen'
+b='mobile/src/main/java/org/bakasu/bakasu/ui/screen'
 p=b+'/main/ModulePage.kt'
 s=open(p).read()
 i=s.find('onUninstallClicked(module)')
@@ -65,7 +65,7 @@ if o4 in k4:
 else:sys.exit('kf miss')
 print('done')
 
-p7='app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+p7='mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
 h=open(p7).read()
 if '"刷写中"' not in h:
     h=h.replace('''            Text(
@@ -88,7 +88,7 @@ if '"刷写中"' not in h:
 h=h.replace('TopAppBarDefaults.windowInsets.add(WindowInsets(left = 12.dp))','TopAppBarDefaults.windowInsets.add(WindowInsets(left = 4.dp))',1)
 open(p7,'w').write(h)
 print('title ok')
-p9='app/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+p9='mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
 m=open(p9).read()
 m=m.replace('TopAppBarDefaults.windowInsets.add(WindowInsets(left = 12.dp))','TopAppBarDefaults.windowInsets.add(WindowInsets(left = 4.dp))',1)
 if 'foundation.layout.offset' not in m:
@@ -180,7 +180,7 @@ enum class BottomBarDestination(
 ''')
 print('bottombar ok')
 
-p6='app/src/main/res/values/strings.xml'
+p6='common/src/main/res/values/strings.xml'
 r=open(p6).read()
 if 'name="kpm_title"' not in r:
     r=r.replace('</resources>','    <string name="kpm_title">内核模块</string>\n</resources>',1)
@@ -188,7 +188,7 @@ if 'name="kpm_title"' not in r:
 print('strings ok')
 
 import os
-kd='app/src/main/java/org/bakasu/bakasu/ui/screen/kpm'
+kd='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm'
 os.makedirs(kd,exist_ok=True)
 open(kd+'/KpmBridge.kt','w').write(r'''package org.bakasu.bakasu.ui.screen.kpm
 
@@ -1267,7 +1267,7 @@ print('kpm sources ok')
 
 # ===== 备用图标(Alt)的启动动画 + 纯白背景 =====
 import os as _os, re as _re
-_RES='app/src/main/res'
+_RES='common/src/main/res'
 def _wr(rel, content):
     p=_os.path.join(_RES, rel)
     _os.makedirs(_os.path.dirname(p), exist_ok=True)
@@ -1349,7 +1349,7 @@ print('kpm search api ok')
 
 
 # ===== 35306+: AppTopAppBar 支持居中标题（刷写页用）=====
-_p_ata = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
+_p_ata = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
 _a = open(_p_ata, encoding='utf-8').read()
 if 'import androidx.compose.ui.unit.Dp' not in _a:
     _a = _a.replace('import androidx.compose.ui.unit.dp', 'import androidx.compose.ui.unit.Dp\nimport androidx.compose.ui.unit.dp', 1)
@@ -1412,7 +1412,7 @@ open(_p_ata, 'w', encoding='utf-8').write(_a)
 
 
 # ===== 35306+: AppBackButton 支持透明（无圆形背景）=====
-_p_nav = 'app/src/main/java/org/bakasu/bakasu/ui/component/settings/NavigationIcon.kt'
+_p_nav = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/settings/NavigationIcon.kt'
 _n = open(_p_nav, encoding='utf-8').read()
 _n = _n.replace('''    contentDescription: String = stringResource(id = R.string.back),
 ) {
@@ -1431,7 +1431,7 @@ print('app back transparent ok')
 
 
 # ===== 35306+: 模块操作输出页也透明返回按钮 + 左内边距 4dp =====
-_p_mao = 'app/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+_p_mao = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
 _m = open(_p_mao, encoding='utf-8').read()
 _m = _m.replace('''            AppBackButton(
                 onClick = onBack,
@@ -1451,7 +1451,7 @@ print('module action output ok')
 
 
 # ===== 底栏点击切页：直接跳到目标页，不滑过中间页面 =====
-_p_ms = 'app/src/main/java/org/bakasu/bakasu/ui/screen/main/MainScreen.kt'
+_p_ms = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/MainScreen.kt'
 _ms = open(_p_ms, encoding='utf-8').read()
 _old_ms = 'pagerState.animateScrollToPage(page = page, animationSpec = navSpec)'
 _new_ms = 'pagerState.scrollToPage(page)'
@@ -1463,7 +1463,7 @@ else:
 open(_p_ms, 'w', encoding='utf-8').write(_ms)
 
 # ===== 标题居中补偿 leftInset 的不对称（-2dp）=====
-_p8 = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
+_p8 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
 _a8 = open(_p8, encoding='utf-8').read()
 _a8 = _a8.replace('                title = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { title() } },', '                title = { Box(Modifier.fillMaxWidth().offset(x = (-4).dp), contentAlignment = Alignment.Center) { title() } },', 1)
 if 'import androidx.compose.foundation.layout.offset' not in _a8:
@@ -1472,7 +1472,7 @@ open(_p8, 'w', encoding='utf-8').write(_a8)
 print('title center offset ok')
 
 # ===== 标题偏移按页面可调（支持小数）=====
-_p9 = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
+_p9 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
 _a9 = open(_p9, encoding='utf-8').read()
 _a9 = _a9.replace('''    centerTitle: Boolean = false,
     leftInset: Dp = 12.dp,''', '''    centerTitle: Boolean = false,
@@ -1481,7 +1481,7 @@ _a9 = _a9.replace('''    centerTitle: Boolean = false,
 _a9 = _a9.replace('offset(x = (-4).dp)', 'offset(x = titleOffsetX)', 1)
 open(_p9, 'w', encoding='utf-8').write(_a9)
 
-_pf9 = 'app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+_pf9 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
 _f9 = open(_pf9, encoding='utf-8').read()
 _f9 = _f9.replace('''        centerTitle = true,
         leftInset = 4.dp,''', '''        centerTitle = true,
@@ -1489,7 +1489,7 @@ _f9 = _f9.replace('''        centerTitle = true,
         leftInset = 4.dp,''', 1)
 open(_pf9, 'w', encoding='utf-8').write(_f9)
 
-_pm9 = 'app/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+_pm9 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
 _m9 = open(_pm9, encoding='utf-8').read()
 _m9 = _m9.replace('''        leftInset = 4.dp,
         centerTitle = true,''', '''        leftInset = 4.dp,
@@ -1500,7 +1500,7 @@ print('per-page title offset ok')
 
 
 # ===== 刷写页/执行页顶栏改回 CenterAligned（与 35305 相同高度）=====
-_p11 = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
+_p11 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
 _a11 = open(_p11, encoding='utf-8').read()
 _a11 = _a11.replace('''        if (centerTitle) {
             LargeFlexibleTopAppBar(
@@ -1528,7 +1528,7 @@ open(_p11, 'w', encoding='utf-8').write(_a11)
 print('center aligned topbar ok')
 
 # ===== 仅刷写页用 CenterAligned（执行页保持 LargeFlexible 大标题）=====
-_p12 = 'app/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
+_p12 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/AppTopAppBar.kt'
 _a12 = open(_p12, encoding='utf-8').read()
 _a12 = _a12.replace('''    centerTitle: Boolean = false,
     titleOffsetX: Dp = (-4).dp,''', '''    centerTitle: Boolean = false,
@@ -1565,7 +1565,7 @@ _a12 = _a12.replace('''        if (centerTitle) {
         } else {''', 1)
 open(_p12, 'w', encoding='utf-8').write(_a12)
 
-_pf12 = 'app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+_pf12 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
 _f12 = open(_pf12, encoding='utf-8').read()
 _f12 = _f12.replace('''        centerTitle = true,
         titleOffsetX = if (status == FlashingStatus.SUCCESS) (-4.5).dp else (-4.4).dp,''', '''        centerTitle = true,
@@ -1575,7 +1575,7 @@ open(_pf12, 'w', encoding='utf-8').write(_f12)
 print('compact center for flash only ok')
 
 # ===== 模块名为空时回退"系统模块"（官方为"模块"）=====
-_pf14 = 'app/src/main/java/org/bakasu/bakasu/ui/screen/Flash.kt'
+_pf14 = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/Flash.kt'
 _f14 = open(_pf14, encoding='utf-8').read()
 if 'text = currentModuleName.ifEmpty { stringResource(R.string.module) },' in _f14:
     _f14 = _f14.replace('text = currentModuleName.ifEmpty { stringResource(R.string.module) },', 'text = currentModuleName.ifEmpty { "系统模块" },', 1)
@@ -1586,7 +1586,7 @@ print('fallback text ok')
 
 
 # ===== 执行页白卡与文字整体上移 6dp（10.dp -> 4.dp）=====
-_pf15 = 'app/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+_pf15 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
 _f15 = open(_pf15, encoding='utf-8').read()
 if 'innerPadding.calculateTopPadding() + 10.dp' in _f15:
     _f15 = _f15.replace('innerPadding.calculateTopPadding() + 10.dp', 'innerPadding.calculateTopPadding() + 4.dp', 1)
@@ -1597,7 +1597,7 @@ print('exec spacer ok')
 
 
 # ===== 超级用户标签本地化（仅 values-zh-rCN；ROOT 标签显示「授权」）=====
-_psu = 'app/src/main/java/org/bakasu/bakasu/ui/screen/main/SuperUserPage.kt'
+_psu = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/SuperUserPage.kt'
 _su = open(_psu, encoding='utf-8').read()
 for _lit, _key in (('ROOT','su_tag_root'), ('UMOUNT','su_tag_umount'), ('CUSTOM','su_tag_custom'), ('DEFAULT','su_tag_default'), ('MANAGER','su_tag_manager')):
     _old = 'label = "%s"' % _lit
@@ -1612,7 +1612,7 @@ _en = {'su_tag_root':'ROOT','su_tag_umount':'UMOUNT','su_tag_custom':'CUSTOM','s
 _zh = {'su_tag_root':'\u6388\u6743','su_tag_umount':'\u5378\u8f7d\u6a21\u5757','su_tag_custom':'\u81ea\u5b9a\u4e49','su_tag_default':'\u9ed8\u8ba4','su_tag_manager':'\u7ba1\u7406\u5668'}
 
 def _add_tags(rel, mapping):
-    _p2 = _os.path.join('app/src/main/res', rel)
+    _p2 = _os.path.join('common/src/main/res', rel)
     if not _os.path.exists(_p2):
         sys.exit('res missing: ' + rel)
     _s2 = open(_p2, encoding='utf-8').read()
@@ -1641,7 +1641,7 @@ def _eta_add_preview(rel, anchor, newtext, label):
     open(rel, 'w', encoding='utf-8').write(_c)
 
 _eta_add_preview(
-    'app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt',
+    'mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt',
     """                .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .blurSource(),""",
     """                .nestedScroll(scrollBehavior.nestedScrollConnection)
@@ -1650,7 +1650,7 @@ _eta_add_preview(
     'flash')
 
 _eta_add_preview(
-    'app/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt',
+    'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt',
     """                .fillMaxSize(1f)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .blurSource(),""",
@@ -1663,7 +1663,7 @@ print('volume preview ok')
 
 
 # ===== B. 模块页：本地扫描 / 网络检查分离，可取消，签名去重 =====
-_pmr = 'app/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
+_pmr = 'common/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
 _mr = open(_pmr, encoding='utf-8').read()
 if 'private val updateMutex = Mutex()' not in _mr:
     _mr = _mr.replace('    private val refreshMutex = Mutex()',
@@ -1768,7 +1768,7 @@ print('module repository ok')
 
 
 # ===== B2. Use case =====
-_puc = 'app/src/main/java/org/bakasu/bakasu/domain/usecase/ModuleUseCases.kt'
+_puc = 'common/src/main/java/org/bakasu/bakasu/domain/usecase/ModuleUseCases.kt'
 _uc = open(_puc, encoding='utf-8').read()
 if 'class RefreshLocalModulesUseCase' not in _uc:
     _uc = _uc.replace(
@@ -1787,7 +1787,7 @@ print('module usecases ok')
 
 
 # ===== B3. DI 注册 =====
-_pdi = 'app/src/main/java/org/bakasu/bakasu/di/AppModules.kt'
+_pdi = 'common/src/main/java/org/bakasu/bakasu/di/AppModules.kt'
 _di = open(_pdi, encoding='utf-8').read()
 if 'RefreshLocalModulesUseCase' not in _di:
     _di = _di.replace('import org.bakasu.bakasu.domain.usecase.RefreshInstalledModulesUseCase',
@@ -1803,13 +1803,14 @@ print('module di ok')
 
 
 # ===== B4. ModuleViewModel：四级 UpdateCheck + 可取消 =====
-_pmv = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/ModuleViewModel.kt'
+_pmv = 'common/src/main/java/org/bakasu/bakasu/ui/viewmodel/ModuleViewModel.kt'
 _mv = open(_pmv, encoding='utf-8').read()
 if 'private var fetchJob: Job?' not in _mv:
-    _mv = _mv.replace('''    private fun refresh(manual: Boolean) {
-        viewModelScope.launch { refreshNow(manual) }
-    }''',
-'''    enum class UpdateCheck { Skip, Background, Await, Force }
+    _mv_start = _mv.find('    private fun refresh(manual: Boolean) {')
+    _mv_end = _mv.find('    private fun currentEnabledSnapshot()')
+    if _mv_start < 0 or _mv_end < 0 or _mv_end <= _mv_start:
+        sys.exit('module viewmodel refresh anchor miss')
+    _mv = _mv[:_mv_start] + '''    enum class UpdateCheck { Skip, Background, Await, Force }
 
     private var fetchJob: Job? = null
 
@@ -1835,24 +1836,16 @@ if 'private var fetchJob: Job?' not in _mv:
                 if (awaited) job.join()
             }
         }
+        refreshJob = fetchJob
     }
 
     private fun refresh(manual: Boolean) {
         fetchModuleList(if (manual) UpdateCheck.Force else UpdateCheck.Background)
-    }''', 1)
-    _mv = _mv.replace('''    private suspend fun refreshNow(manual: Boolean) {
-        refreshInstalledModules(manual, isModuleUpdateCheckEnabled())
-            .onSuccess { needsLocalNetworkPermission ->
-                controls.update { it.copy(isNeedRefresh = false) }
-                mutableEvents.tryEmit(ModuleUiEvent.RefreshCompleted)
-                if (needsLocalNetworkPermission) mutableEvents.emit(ModuleUiEvent.LocalNetworkPermissionRequired)
-            }
-            .onFailure { error ->
-                mutableEvents.tryEmit(ModuleUiEvent.Error(error.message.orEmpty()))
-            }
     }
 
-''', '', 1)
+    private fun isModuleUpdateCheckEnabled(): Boolean = getPreferences().let { it.checkModuleUpdate ?: it.checkManagerUpdate }
+
+''' + _mv[_mv_end:]
     _mv = _mv.replace('    private val refreshInstalledModules: RefreshInstalledModulesUseCase,',
                       '    private val refreshLocalModules: RefreshLocalModulesUseCase,\n'
                       '    private val refreshModuleUpdates: RefreshModuleUpdatesUseCase,', 1)
@@ -1862,17 +1855,15 @@ if 'private var fetchJob: Job?' not in _mv:
     if 'import kotlinx.coroutines.coroutineScope' not in _mv:
         _mv = _mv.replace('import kotlinx.coroutines.launch',
                           'import kotlinx.coroutines.coroutineScope\nimport kotlinx.coroutines.launch', 1)
-    if 'import kotlinx.coroutines.Job' not in _mv:
-        _mv = _mv.replace('import kotlinx.coroutines.coroutineScope',
-                          'import kotlinx.coroutines.Job\nimport kotlinx.coroutines.coroutineScope', 1)
     if 'refreshNow(' in _mv:
         sys.exit('refreshNow still referenced')
     open(_pmv, 'w', encoding='utf-8').write(_mv)
 print('module viewmodel ok')
 
 
+
 # ===== C. 超级用户列表：并发取 profile / userName =====
-_psr = 'app/src/main/java/org/bakasu/bakasu/data/packageinfo/SuperUserRepository.kt'
+_psr = 'common/src/main/java/org/bakasu/bakasu/data/packageinfo/SuperUserRepository.kt'
 _sr = open(_psr, encoding='utf-8').read()
 _old_groups = '''                val normalGroups = apps.groupBy(InstalledApp::uid).map { (uid, uidApps) ->
                     val sorted = uidApps.sortedBy(InstalledApp::label)
@@ -1917,8 +1908,8 @@ else:
 
 
 # ===== A. 音量键：Activity 层兜底消费（Compose 预览仍会被系统先处理）=====
-_pgk = 'app/src/main/java/org/bakasu/bakasu/ui/util/VolumeKeyGuard.kt'
-_os.makedirs('app/src/main/java/org/bakasu/bakasu/ui/util', exist_ok=True)
+_pgk = 'mobile/src/main/java/org/bakasu/bakasu/ui/util/VolumeKeyGuard.kt'
+_os.makedirs('mobile/src/main/java/org/bakasu/bakasu/ui/util', exist_ok=True)
 open(_pgk, 'w', encoding='utf-8').write('''package org.bakasu.bakasu.ui.util
 
 /** 刷写/执行页在前台时置为 true：Activity 层直接吞掉音量键，避免系统调音量。 */
@@ -1928,7 +1919,7 @@ object VolumeKeyGuard {
 }
 ''')
 
-_pma = 'app/src/main/java/org/bakasu/bakasu/ui/MainActivity.kt'
+_pma = 'mobile/src/main/java/org/bakasu/bakasu/ui/MainActivity.kt'
 _ma = open(_pma, encoding='utf-8').read()
 if 'dispatchKeyEvent' not in _ma:
     _anchor = '    override fun onNewIntent(intent: Intent) {'
@@ -1948,7 +1939,7 @@ if 'dispatchKeyEvent' not in _ma:
 ''' + _anchor, 1)
     open(_pma, 'w', encoding='utf-8').write(_ma)
 
-_pfsc = 'app/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+_pfsc = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
 _fsc = open(_pfsc, encoding='utf-8').read()
 _old1 = '''        KeyEventBlocker { it.key == Key.VolumeDown || it.key == Key.VolumeUp }'''
 if _old1 not in _fsc:
@@ -1960,7 +1951,7 @@ _fsc = _fsc.replace(_old1, _old1 + '''
         }''', 1)
 open(_pfsc, 'w', encoding='utf-8').write(_fsc)
 
-_pmao = 'app/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+_pmao = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
 _mao = open(_pmao, encoding='utf-8').read()
 _old2 = '''        KeyEventBlocker {
             it.key == Key.VolumeDown || it.key == Key.VolumeUp
@@ -1976,22 +1967,21 @@ open(_pmao, 'w', encoding='utf-8').write(_mao)
 print('volume guard ok')
 
 
-# ===== B. 超级用户：有缓存就不再全量重读（kowsu 的缓存语义）=====
-_psuv = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/SuperUserViewModel.kt'
+# ===== B. 超级用户：needsInitialLoad 纳入脏标记（上游已有缓存+refreshing+refreshJob 判定）=====
+_psuv = 'common/src/main/java/org/bakasu/bakasu/ui/viewmodel/SuperUserViewModel.kt'
 _uv = open(_psuv, encoding='utf-8').read()
-_oldv = '            SuperUserUiAction.LoadInitialData -> if (refreshJob == null || sourceState.value.loadFailure != null) refresh()'
-if _oldv not in _uv:
-    sys.exit('superuser initial anchor miss')
-_uv = _uv.replace(_oldv, '''            SuperUserUiAction.LoadInitialData -> {
-                val cached = sourceState.value
-                if (refreshJob?.isActive != true && (!cached.hasLoaded || cached.loadFailure != null)) refresh()
-            }''', 1)
+_oldv_line = 'internal fun SuperUserState.needsInitialLoad(refreshJob: Job?): Boolean = (!hasLoaded || loadFailure != null) && !refreshing && refreshJob?.isActive != true'
+_newv_line = 'internal fun SuperUserState.needsInitialLoad(refreshJob: Job?): Boolean = (!hasLoaded || loadFailure != null || needsRefresh) && !refreshing && refreshJob?.isActive != true'
+if _oldv_line in _uv:
+    _uv = _uv.replace(_oldv_line, _newv_line, 1)
+elif _newv_line not in _uv:
+    sys.exit('superuser needsInitialLoad anchor miss')
 open(_psuv, 'w', encoding='utf-8').write(_uv)
 print('superuser cache ok')
 
 
 # ===== D. 超级用户：脏标记（kowsu 的 markNeedRefresh 语义）=====
-_pm_ig = 'app/src/main/java/org/bakasu/bakasu/domain/model/InstalledAppGroup.kt'
+_pm_ig = 'common/src/main/java/org/bakasu/bakasu/domain/model/InstalledAppGroup.kt'
 _ig = open(_pm_ig, encoding='utf-8').read()
 if 'val needsRefresh: Boolean = false' not in _ig:
     _ig = _ig.replace('''data class SuperUserState(
@@ -2011,7 +2001,7 @@ if 'val needsRefresh: Boolean = false' not in _ig:
     open(_pm_ig, 'w', encoding='utf-8').write(_ig)
 print('state field ok')
 
-_psr2 = 'app/src/main/java/org/bakasu/bakasu/data/packageinfo/SuperUserRepository.kt'
+_psr2 = 'common/src/main/java/org/bakasu/bakasu/data/packageinfo/SuperUserRepository.kt'
 _sr2 = open(_psr2, encoding='utf-8').read()
 if 'fun markNeedRefresh()' not in _sr2:
     _sr2 = _sr2.replace('''    private val refreshMutex = Mutex()''', '''    private val refreshMutex = Mutex()
@@ -2060,17 +2050,20 @@ if 'fun markNeedRefresh()' not in _sr2:
     open(_psr2, 'w', encoding='utf-8').write(_sr2)
 print('repo dirty ok')
 
-_psuv2 = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/SuperUserViewModel.kt'
+_psuv2 = 'common/src/main/java/org/bakasu/bakasu/ui/viewmodel/SuperUserViewModel.kt'
 _uv2 = open(_psuv2, encoding='utf-8').read()
-_uv2 = _uv2.replace('''                val cached = sourceState.value
-                if (refreshJob?.isActive != true && (!cached.hasLoaded || cached.loadFailure != null)) refresh()''',
-'''                val cached = sourceState.value
-                if (refreshJob?.isActive != true &&
-                    (!cached.hasLoaded || cached.loadFailure != null || cached.needsRefresh || localNeedsRefresh)
-                ) {
-                    localNeedsRefresh = false
-                    refresh()
-                }''', 1)
+_old_load = '            SuperUserUiAction.LoadInitialData -> if (sourceState.value.needsInitialLoad(refreshJob)) refresh()'
+_new_load = '''            SuperUserUiAction.LoadInitialData -> if (
+                sourceState.value.needsInitialLoad(refreshJob) ||
+                    (localNeedsRefresh && refreshJob?.isActive != true && !sourceState.value.refreshing)
+            ) {
+                localNeedsRefresh = false
+                refresh()
+            }'''
+if _old_load in _uv2:
+    _uv2 = _uv2.replace(_old_load, _new_load, 1)
+elif 'localNeedsRefresh && refreshJob' not in _uv2:
+    sys.exit('superuser load initial anchor miss')
 if 'private var localNeedsRefresh' not in _uv2:
     _uv2 = _uv2.replace('    private var refreshJob: Job? = null',
                         '    private var refreshJob: Job? = null\n    private var localNeedsRefresh = false', 1)
@@ -2085,7 +2078,7 @@ print('viewmodel dirty ok')
 
 
 # ===== E. 拼音转写记忆化（LRU）=====
-_ptt = 'app/src/main/java/org/bakasu/bakasu/domain/usecase/TransliterateTextUseCase.kt'
+_ptt = 'common/src/main/java/org/bakasu/bakasu/domain/usecase/TransliterateTextUseCase.kt'
 open(_ptt, 'w', encoding='utf-8').write('''package org.bakasu.bakasu.domain.usecase
 
 import org.bakasu.bakasu.domain.text.TextTransliterator
@@ -2107,7 +2100,7 @@ print('transliterate cache ok')
 
 
 # ===== F. 超级用户列表：组装移到后台线程 =====
-_psuv3 = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/SuperUserViewModel.kt'
+_psuv3 = 'common/src/main/java/org/bakasu/bakasu/ui/viewmodel/SuperUserViewModel.kt'
 _uv3 = open(_psuv3, encoding='utf-8').read()
 _old3 = '    }.stateIn(viewModelScope, SharingStarted.Eagerly, SuperUserUiState())'
 if _old3 not in _uv3:
@@ -2122,7 +2115,7 @@ print('superuser background build ok')
 
 
 # ===== G(2). 复用 root 服务连接（只替换 getInstalledPackages，保留 readPackages）=====
-_prsr2 = 'app/src/main/java/org/bakasu/bakasu/data/packageinfo/RootServiceRepository.kt'
+_prsr2 = 'common/src/main/java/org/bakasu/bakasu/data/packageinfo/RootServiceRepository.kt'
 _rsr2 = open(_prsr2, encoding='utf-8').read()
 _a = _rsr2.index('    suspend fun getInstalledPackages(')
 _b = _rsr2.index('    private fun readPackages(')
@@ -2181,7 +2174,7 @@ print('root service reuse v2 ok')
 
 
 # ===== v97. 超级用户列表：主路径改进程内 PMS + 只对已授权 uid 取详情 =====
-_pmf = 'app/src/main/AndroidManifest.xml'
+_pmf = 'common/src/main/AndroidManifest.xml'
 _mf = open(_pmf, encoding='utf-8').read()
 if 'QUERY_ALL_PACKAGES' not in _mf:
     _mf_anchor = '    <uses-permission android:name="android.permission.INTERNET" />'
@@ -2193,7 +2186,7 @@ if 'QUERY_ALL_PACKAGES' not in _mf:
     open(_pmf, 'w', encoding='utf-8').write(_mf)
 print('query all packages ok')
 
-_pip = 'app/src/main/java/org/bakasu/bakasu/data/packageinfo/InstalledPackageRepository.kt'
+_pip = 'common/src/main/java/org/bakasu/bakasu/data/packageinfo/InstalledPackageRepository.kt'
 _ip = open(_pip, encoding='utf-8').read()
 if 'loadInstalledPackages' not in _ip:
     _ip_class = 'class InstalledPackageRepository(\n    application: Application,'
@@ -2241,7 +2234,7 @@ if 'loadInstalledPackages' not in _ip:
     open(_pip, 'w', encoding='utf-8').write(_ip)
 print('installed repo local pms ok')
 
-_ppr = 'app/src/main/java/org/bakasu/bakasu/data/profile/ProfileRepository.kt'
+_ppr = 'common/src/main/java/org/bakasu/bakasu/data/profile/ProfileRepository.kt'
 _pr = open(_ppr, encoding='utf-8').read()
 if 'getAllowedUids' not in _pr:
     _pr_anchor = '    suspend fun getUserName(uid: Int): String? ='
@@ -2256,7 +2249,7 @@ if 'getAllowedUids' not in _pr:
     open(_ppr, 'w', encoding='utf-8').write(_pr)
 print('allowed uids ok')
 
-_psu = 'app/src/main/java/org/bakasu/bakasu/data/packageinfo/SuperUserRepository.kt'
+_psu = 'common/src/main/java/org/bakasu/bakasu/data/packageinfo/SuperUserRepository.kt'
 _su = open(_psu, encoding='utf-8').read()
 if 'allowedUids' not in _su:
     _su_old = '''                val normalGroups = kotlinx.coroutines.coroutineScope {
@@ -2310,7 +2303,7 @@ if 'allowedUids' not in _su:
     open(_psu, 'w', encoding='utf-8').write(_su)
 print('superuser allowlist ok')
 
-_pjn = 'app/src/main/cpp/jni.c'
+_pjn = 'common/src/main/cpp/jni.c'
 _jn = open(_pjn, encoding='utf-8').read()
 if 'getAllowlistUids' not in _jn:
     _jn_anchor = 'NativeBridgeNP(isSafeMode, jboolean) {'
@@ -2349,7 +2342,7 @@ if 'getAllowlistUids' not in _jn:
     open(_pjn, 'w', encoding='utf-8').write(_jn)
 print('allowlist jni ok')
 
-_pna = 'app/src/main/java/org/bakasu/bakasu/Natives.kt'
+_pna = 'common/src/main/java/org/bakasu/bakasu/Natives.kt'
 _na = open(_pna, encoding='utf-8').read()
 if 'getAllowlistUids' not in _na:
     _na_anchor = '    external fun getSuperuserCount(): Int'
@@ -2366,7 +2359,7 @@ if 'getAllowlistUids' not in _na:
 print('allowlist natives ok')
 
 # ===== v99. 启动动画资源改为源码级（官方图标走官方静态图，备用图标 ksu 走动画）=====
-_v99rd = 'app/src/main/res'
+_v99rd = 'common/src/main/res'
 _os.makedirs(_v99rd + '/animator', exist_ok=True)
 open(_v99rd + '/drawable/ic_logo_vector.xml', 'w', encoding='utf-8').write('''<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -2539,7 +2532,7 @@ open(_v99rd + '/animator/anim_square_path_rev.xml', 'w', encoding='utf-8').write
 </set>
 ''')
 
-_v99th = 'app/src/main/res/values/themes.xml'
+_v99th = 'common/src/main/res/values/themes.xml'
 _v99t = open(_v99th, encoding='utf-8').read()
 _v99new = '''    <style name="Theme.KernelSU.Starting.Alt" parent="Theme.SplashScreen">
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_splash</item>
@@ -2556,7 +2549,7 @@ open(_v99th, 'w', encoding='utf-8').write(_v99pat.sub(_v99new, _v99t, count=1))
 print('splash resources via source ok')
 
 # ===== v100. 超级用户列表预热（与 kowsu 的 Application 预热一致）=====
-_papp = 'app/src/main/java/org/bakasu/bakasu/KernelSUApplication.kt'
+_papp = 'common/src/main/java/org/bakasu/bakasu/BaseKernelSUApplication.kt'
 _app = open(_papp, encoding='utf-8').read()
 if 'superUserRepositoryWarmup' not in _app:
     if 'import kotlinx.coroutines.launch' not in _app:
@@ -2564,9 +2557,7 @@ if 'superUserRepositoryWarmup' not in _app:
                             'import kotlinx.coroutines.launch\nimport kotlinx.coroutines.runBlocking', 1)
     _app_anchor = '''        runBlocking(Dispatchers.IO) {
             koin.get<InitializeApplicationUseCase>()()
-        }
-    }
-}'''
+        }'''
     if _app_anchor not in _app:
         sys.exit('application warmup anchor miss')
     _app = _app.replace(_app_anchor, '''        // superUserRepositoryWarmup: 与 kowsu 一致，App 启动即预热超级用户列表（与初始化并行，起点对齐 kowsu）
@@ -2577,17 +2568,13 @@ if 'superUserRepositoryWarmup' not in _app:
             }
         }
 
-        runBlocking(Dispatchers.IO) {
-            koin.get<InitializeApplicationUseCase>()()
-        }
-    }
-}''', 1)
+''' + _app_anchor, 1)
     open(_papp, 'w', encoding='utf-8').write(_app)
 print('superuser warmup ok')
 
 
 # ===== v101. 数据层共享进行中的刷新任务（kowsu loadApps 的复用语义）=====
-_psr101 = 'app/src/main/java/org/bakasu/bakasu/data/packageinfo/SuperUserRepository.kt'
+_psr101 = 'common/src/main/java/org/bakasu/bakasu/data/packageinfo/SuperUserRepository.kt'
 _s101 = open(_psr101, encoding='utf-8').read()
 if 'private var refresher' not in _s101:
     if '    private val applicationScope: CoroutineScope,' not in _s101:
@@ -2617,7 +2604,7 @@ if 'private var refresher' not in _s101:
 print('refresh share ok')
 
 # ===== v105. 模块更新检查对齐 kowsu：5 秒总预算 + 60 秒失败冷却 =====
-_pmr105 = 'app/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
+_pmr105 = 'common/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
 _m105 = open(_pmr105, encoding='utf-8').read()
 if 'updateFailedAt' not in _m105:
     _m105 = _m105.replace(
@@ -2660,8 +2647,8 @@ if 'updateFailedAt' not in _m105:
     if _m105_old2 not in _m105:
         sys.exit('module refresh now anchor miss')
     _m105 = _m105.replace(_m105_old2, _m105_new2, 1)
-    _m105_old3 = 'return networkRequestRepository.fetch(url, detectLocalNetworkPermission = true).mapCatching { body ->'
-    _m105_new3 = 'return networkRequestRepository.fetch(url, callTimeoutSeconds = 5, detectLocalNetworkPermission = true).mapCatching { body ->'
+    _m105_old3 = 'return networkRequestRepository.fetch(url, detectLocalNetworkPermission = device == ManagerDevice.MOBILE).mapCatching { body ->'
+    _m105_new3 = 'return networkRequestRepository.fetch(url, callTimeoutSeconds = 5, detectLocalNetworkPermission = device == ManagerDevice.MOBILE).mapCatching { body ->'
     if _m105_old3 not in _m105:
         sys.exit('module check timeout anchor miss')
     _m105 = _m105.replace(_m105_old3, _m105_new3, 1)
@@ -2669,7 +2656,7 @@ if 'updateFailedAt' not in _m105:
 print('module update parity ok')
 
 # ===== v106. 模块页与 kowsu 完全一致：进行中检查复用 + 列表重建保留更新标记 =====
-_pmv106 = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/ModuleViewModel.kt'
+_pmv106 = 'common/src/main/java/org/bakasu/bakasu/ui/viewmodel/ModuleViewModel.kt'
 _v106 = open(_pmv106, encoding='utf-8').read()
 if 'updateCheckJob' not in _v106:
     _v106_old = '''    private var fetchJob: Job? = null
@@ -2696,6 +2683,7 @@ if 'updateCheckJob' not in _v106:
                 if (awaited) job.join()
             }
         }
+        refreshJob = fetchJob
     }'''
     _v106_new = '''    private var fetchJob: Job? = null
     private var updateCheckJob: Job? = null
@@ -2731,6 +2719,7 @@ if 'updateCheckJob' not in _v106:
                 if (mode == UpdateCheck.Await || force) job.join()
             }
         }
+        refreshJob = fetchJob
     }'''
     if _v106_old not in _v106:
         sys.exit('module viewmodel fetch anchor miss')
@@ -2738,7 +2727,7 @@ if 'updateCheckJob' not in _v106:
     open(_pmv106, 'w', encoding='utf-8').write(_v106)
 print('module update inflight ok')
 
-_pmr106 = 'app/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
+_pmr106 = 'common/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
 _r106 = open(_pmr106, encoding='utf-8').read()
 if 'previousModules' not in _r106:
     _r106_old = "                val modules = parseModules(ksuCliRepository.listModules())"
@@ -2764,14 +2753,14 @@ if 'previousModules' not in _r106:
 print('module update retain ok')
 
 # ===== v108. 模块更新检查改为按模块共享请求（kowsu updateInfoInFlight 模型），多轮可并行 =====
-_pmr108 = 'app/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
+_pmr108 = 'common/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
 _r108 = open(_pmr108, encoding='utf-8').read()
 if 'updateInFlight' not in _r108:
     if 'import kotlinx.coroutines.CoroutineScope' not in _r108:
         _r108 = _r108.replace('import kotlinx.coroutines.Dispatchers',
                               'import kotlinx.coroutines.CoroutineScope\nimport kotlinx.coroutines.Deferred\nimport kotlinx.coroutines.Dispatchers', 1)
-    _r108 = _r108.replace('''    private val ksuCliRepository: KsuCliRepository,
-) {''', '''    private val ksuCliRepository: KsuCliRepository,
+    _r108 = _r108.replace('''    private val device: ManagerDevice,
+) {''', '''    private val device: ManagerDevice,
     private val applicationScope: CoroutineScope,
 ) {''', 1)
     _r108 = _r108.replace('    private val updateMutex = Mutex()\n', '', 1)
@@ -2846,15 +2835,15 @@ if 'updateInFlight' not in _r108:
     open(_pmr108, 'w', encoding='utf-8').write(_r108)
 print('module update in-flight model ok')
 
-_pdi108 = 'app/src/main/java/org/bakasu/bakasu/di/AppModules.kt'
+_pdi108 = 'common/src/main/java/org/bakasu/bakasu/di/AppModules.kt'
 _d108 = open(_pdi108, encoding='utf-8').read()
 if 'singleOf(::ModuleRepository)' in _d108:
     _d108 = _d108.replace('    singleOf(::ModuleRepository)',
-                          '    single { ModuleRepository(get(), get(), get(), get(applicationScopeQualifier)) }', 1)
+                          '    single { ModuleRepository(get(), get(), get(), get(), get(applicationScopeQualifier)) }', 1)
     open(_pdi108, 'w', encoding='utf-8').write(_d108)
 print('module repository di ok')
 
-_pmv108 = 'app/src/main/java/org/bakasu/bakasu/ui/viewmodel/ModuleViewModel.kt'
+_pmv108 = 'common/src/main/java/org/bakasu/bakasu/ui/viewmodel/ModuleViewModel.kt'
 _v108 = open(_pmv108, encoding='utf-8').read()
 _v108_old = '''                if (force) {
                     running?.cancel()
