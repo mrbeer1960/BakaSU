@@ -2926,3 +2926,13 @@ if '.padding(top = innerPadding.calculateTopPadding() + 8.dp)' not in _m111:
     _m111 = _m111.replace('state.animateScrollToItem(2)', 'state.animateScrollToItem(1)', 1)
     open(_pmao111, 'w', encoding='utf-8').write(_m111)
 print('exec log viewport ok')
+
+# ===== v112. 35345：执行页日志间距 8dp→12dp；「执行」标题右移 1dp（-4.7→-3.7）=====
+_pmao112 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+_m112 = open(_pmao112, encoding='utf-8').read()
+if '.padding(top = innerPadding.calculateTopPadding() + 8.dp)' in _m112:
+    _m112 = _m112.replace('.padding(top = innerPadding.calculateTopPadding() + 8.dp)', '.padding(top = innerPadding.calculateTopPadding() + 12.dp)', 1)
+if 'titleOffsetX = (-4.7).dp' in _m112:
+    _m112 = _m112.replace('titleOffsetX = (-4.7).dp', 'titleOffsetX = (-3.7).dp', 1)
+open(_pmao112, 'w', encoding='utf-8').write(_m112)
+print('exec log 12dp + title right 1dp ok')
