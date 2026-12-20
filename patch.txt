@@ -2936,3 +2936,11 @@ if 'titleOffsetX = (-4.7).dp' in _m112:
     _m112 = _m112.replace('titleOffsetX = (-4.7).dp', 'titleOffsetX = (-3.7).dp', 1)
 open(_pmao112, 'w', encoding='utf-8').write(_m112)
 print('exec log 12dp + title right 1dp ok')
+
+# ===== v113. 35345：执行页日志间距 12dp→14dp =====
+_pmao113 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+_m113 = open(_pmao113, encoding='utf-8').read()
+if '.padding(top = innerPadding.calculateTopPadding() + 12.dp)' in _m113:
+    _m113 = _m113.replace('.padding(top = innerPadding.calculateTopPadding() + 12.dp)', '.padding(top = innerPadding.calculateTopPadding() + 14.dp)', 1)
+open(_pmao113, 'w', encoding='utf-8').write(_m113)
+print('exec log 14dp ok')
