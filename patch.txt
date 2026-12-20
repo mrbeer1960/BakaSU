@@ -2952,3 +2952,11 @@ if '.padding(top = innerPadding.calculateTopPadding() + 14.dp)' in _m114:
     _m114 = _m114.replace('.padding(top = innerPadding.calculateTopPadding() + 14.dp)', '.padding(top = innerPadding.calculateTopPadding() + 16.dp)', 1)
 open(_pmao114, 'w', encoding='utf-8').write(_m114)
 print('exec log 16dp ok')
+
+# ===== v115. 35348：执行页日志间距 16dp→18dp =====
+_pmao115 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+_m115 = open(_pmao115, encoding='utf-8').read()
+if '.padding(top = innerPadding.calculateTopPadding() + 16.dp)' in _m115:
+    _m115 = _m115.replace('.padding(top = innerPadding.calculateTopPadding() + 16.dp)', '.padding(top = innerPadding.calculateTopPadding() + 18.dp)', 1)
+open(_pmao115, 'w', encoding='utf-8').write(_m115)
+print('exec log 18dp ok')
