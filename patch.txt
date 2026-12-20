@@ -2899,3 +2899,30 @@ if 'rememberTopAppBarState(' not in _m110:
                               'import androidx.compose.material3.TopAppBarDefaults\nimport androidx.compose.material3.rememberTopAppBarState', 1)
     open(_pmao110, 'w', encoding='utf-8').write(_m110)
 print('exec topbar state ok')
+
+# ===== v111. 35345：执行页日志下移（4dp→8dp），日志滚动区域裁剪到顶栏下方（下滑时日志不再顶进顶栏区域）=====
+_pmao111 = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt'
+_m111 = open(_pmao111, encoding='utf-8').read()
+if '.padding(top = innerPadding.calculateTopPadding() + 8.dp)' not in _m111:
+    _old111 = '''            modifier = Modifier
+                .fillMaxSize(1f)
+                .nestedScroll(scrollBehavior.nestedScrollConnection)'''
+    _new111 = '''            modifier = Modifier
+                .fillMaxSize(1f)
+                .padding(top = innerPadding.calculateTopPadding() + 8.dp)
+                .nestedScroll(scrollBehavior.nestedScrollConnection)'''
+    if _old111 not in _m111:
+        sys.exit('exec log viewport anchor miss')
+    _m111 = _m111.replace(_old111, _new111, 1)
+    _old_item111 = '''            item {
+                Spacer(modifier = Modifier.height(innerPadding.calculateTopPadding() + 4.dp))
+            }
+'''
+    if _old_item111 not in _m111:
+        sys.exit('exec log spacer anchor miss')
+    _m111 = _m111.replace(_old_item111, '', 1)
+    if 'state.animateScrollToItem(2)' not in _m111:
+        sys.exit('exec scroll anchor miss')
+    _m111 = _m111.replace('state.animateScrollToItem(2)', 'state.animateScrollToItem(1)', 1)
+    open(_pmao111, 'w', encoding='utf-8').write(_m111)
+print('exec log viewport ok')
