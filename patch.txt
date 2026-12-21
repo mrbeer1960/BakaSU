@@ -2960,3 +2960,270 @@ if '.padding(top = innerPadding.calculateTopPadding() + 16.dp)' in _m115:
     _m115 = _m115.replace('.padding(top = innerPadding.calculateTopPadding() + 16.dp)', '.padding(top = innerPadding.calculateTopPadding() + 18.dp)', 1)
 open(_pmao115, 'w', encoding='utf-8').write(_m115)
 print('exec log 18dp ok')
+
+# ===== v116. 35348：纯收益包（kowsu 式模块刷新 + 本地扫描/首页实现查询减负）=====
+_pmr116 = 'common/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
+_r116 = open(_pmr116, encoding='utf-8').read()
+if 'queryLocalModuleMeta' not in _r116:
+    _old_r116 = '''                val requiresMount = coroutineScope {
+                    modules.map { module ->
+                        async(Dispatchers.IO) {
+                            val directory = "/data/adb/modules/${module.id}"
+                            SuFile.open("$directory/system").exists() &&
+                                !SuFile.open("$directory/skip_mount").exists() &&
+                                !SuFile.open("$directory/disable").exists() &&
+                                !SuFile.open("$directory/remove").exists()
+                        }
+                    }.awaitAll().any { it }
+                }
+                mutableInstalledModules.value = InstalledModulesState(
+                    modules = modules,
+                    refreshing = false,
+                    hasModuleRequireMount = requiresMount,
+                    hasMagisk = ksuCliRepository.hasMagisk(),
+                    metaModuleStatus = getMetaModuleStatus(),
+                )'''
+    _new_r116 = '''                val localMeta = queryLocalModuleMeta()
+                mutableInstalledModules.value = InstalledModulesState(
+                    hasLoaded = true,
+                    modules = modules,
+                    refreshing = false,
+                    hasModuleRequireMount = localMeta.requiresMount,
+                    hasMagisk = localMeta.hasMagisk,
+                    metaModuleStatus = localMeta.metaModuleStatus,
+                )'''
+    if _old_r116 not in _r116:
+        sys.exit('v116 module repo local meta anchor miss')
+    _r116 = _r116.replace(_old_r116, _new_r116, 1)
+    _anchor_r116 = '    private fun parseModules(raw: String): List<InstalledModule> {'
+    if _anchor_r116 not in _r116:
+        sys.exit('v116 module repo parse anchor miss')
+    _helper_r116 = r'''    private data class LocalModuleMeta(
+        val requiresMount: Boolean,
+        val hasMagisk: Boolean,
+        val metaModuleStatus: MetaModuleStatus,
+    )
+
+    /** 一次 shell 往返查询：需要挂载的模块 / Magisk 是否在 / 元模块状态（取代逐模块多次 SuFile 检查）。 */
+    private suspend fun queryLocalModuleMeta(): LocalModuleMeta = withContext(Dispatchers.IO) {
+        val script = "for d in /data/adb/modules/*; do [ -d \"\$d\" ] || continue; " +
+            "if [ -e \"\$d/system\" ] && [ ! -e \"\$d/skip_mount\" ] && [ ! -e \"\$d/disable\" ] && [ ! -e \"\$d/remove\" ]; then echo \"mount:\${d##*/}\"; fi; done; " +
+            "if which magisk >/dev/null 2>&1; then echo \"magisk:1\"; else echo \"magisk:0\"; fi; " +
+            "if [ -e /data/adb/metamodule/module.prop ]; then if [ -e /data/adb/metamodule/remove ]; then echo \"meta:REMOVED\"; elif [ -e /data/adb/metamodule/disable ]; then echo \"meta:DISABLED\"; else echo \"meta:ACTIVE\"; fi; else echo \"meta:MISSING\"; fi"
+        val out = runCatching {
+            ksuCliRepository.runCmd(ksuCliRepository.getRootShell(), script)
+        }.getOrDefault("")
+        val lines = out.lines().map { it.trim() }
+        LocalModuleMeta(
+            requiresMount = lines.any { it.startsWith("mount:") },
+            hasMagisk = lines.contains("magisk:1"),
+            metaModuleStatus = when {
+                lines.contains("meta:ACTIVE") -> MetaModuleStatus.ACTIVE
+                lines.contains("meta:DISABLED") -> MetaModuleStatus.DISABLED
+                lines.contains("meta:REMOVED") -> MetaModuleStatus.REMOVED
+                else -> MetaModuleStatus.MISSING
+            },
+        )
+    }
+
+'''
+    _r116 = _r116.replace(_anchor_r116, _helper_r116 + _anchor_r116, 1)
+    open(_pmr116, 'w', encoding='utf-8').write(_r116)
+print('v116 module repo ok')
+
+_pmv116 = 'common/src/main/java/org/bakasu/bakasu/ui/viewmodel/ModuleViewModel.kt'
+_mv116 = open(_pmv116, encoding='utf-8').read()
+if 'fun refreshOnResume()' not in _mv116:
+    _old_mv116 = '''    private fun refresh(manual: Boolean) {
+        fetchModuleList(if (manual) UpdateCheck.Force else UpdateCheck.Background)
+    }
+'''
+    _new_mv116 = '''    private fun refresh(manual: Boolean) {
+        fetchModuleList(if (manual) UpdateCheck.Force else UpdateCheck.Background)
+    }
+
+    fun refreshOnResume() {
+        val ui = state.value
+        val needsRefresh = controls.value.isNeedRefresh
+        if (ui.isRefreshing && !needsRefresh) return
+        val reload = !sourceState.value.hasLoaded || needsRefresh
+        fetchModuleList(if (reload) UpdateCheck.Await else UpdateCheck.Background)
+    }
+'''
+    if _old_mv116 not in _mv116:
+        sys.exit('v116 module viewmodel anchor miss')
+    _mv116 = _mv116.replace(_old_mv116, _new_mv116, 1)
+    open(_pmv116, 'w', encoding='utf-8').write(_mv116)
+print('v116 module viewmodel ok')
+
+_pmp116 = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt'
+_mp116 = open(_pmp116, encoding='utf-8').read()
+if 'isCurrentModulePage' not in _mp116:
+    for _a, _b in [
+        ('import androidx.compose.material3.CheckableDropdownMenuItem',
+         'import androidx.compose.material3.CheckableDropdownMenuItem\nimport androidx.compose.material3.CircularProgressIndicator'),
+        ('import androidx.compose.runtime.remember\n',
+         'import androidx.compose.runtime.remember\nimport androidx.compose.runtime.rememberUpdatedState\n'),
+        ('import androidx.lifecycle.compose.collectAsStateWithLifecycle',
+         'import androidx.lifecycle.compose.LifecycleResumeEffect\nimport androidx.lifecycle.compose.collectAsStateWithLifecycle'),
+        ('import org.bakasu.bakasu.ui.util.LocalSelectedPage',
+         'import org.bakasu.bakasu.ui.util.LocalPagerPage\nimport org.bakasu.bakasu.ui.util.LocalSelectedPage'),
+    ]:
+        if _a not in _mp116:
+            sys.exit('v116 modulepage import anchor miss: ' + _a)
+        _mp116 = _mp116.replace(_a, _b, 1)
+    _old_eff = '''    LaunchedEffect(Unit) {
+        viewModel.dispatch(ModuleUiAction.Search(""))
+        if (uiState.moduleList.isEmpty() || uiState.isNeedRefresh) {
+            viewModel.dispatch(ModuleUiAction.Refresh())
+        }
+    }
+'''
+    _new_eff = '''    val pagerPage = LocalPagerPage.current
+    val isCurrentModulePage = pagerPage == null || pagerPage == LocalSelectedPage.current
+    val initialModuleResumeHandled = rememberSaveable { mutableStateOf(false) }
+    val latestIsCurrentModulePage by rememberUpdatedState(isCurrentModulePage)
+
+    LaunchedEffect(isCurrentModulePage) {
+        if (!isCurrentModulePage) return@LaunchedEffect
+        viewModel.dispatch(ModuleUiAction.Search(""))
+        viewModel.dispatch(ModuleUiAction.LoadInitialData)
+    }
+
+    LifecycleResumeEffect(viewModel) {
+        if (initialModuleResumeHandled.value && latestIsCurrentModulePage) {
+            viewModel.refreshOnResume()
+        }
+        initialModuleResumeHandled.value = true
+        onPauseOrDispose {}
+    }
+'''
+    if _old_eff not in _mp116:
+        sys.exit('v116 modulepage effect anchor miss')
+    _mp116 = _mp116.replace(_old_eff, _new_eff, 1)
+    _old_empty = '''                        Icon(
+                            imageVector = Icons.TwoTone.Extension,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(96.dp)
+                                .padding(bottom = 16.dp),
+                        )
+                        Text(
+                            text =
+                                if (uiState.search.isNotEmpty()) {
+                                    stringResource(R.string.search_no_any_match)
+                                } else {
+                                    stringResource(R.string.module_empty)
+                                },
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )'''
+    _new_empty = '''                        if (uiState.isRefreshing && uiState.search.isEmpty()) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .padding(bottom = 16.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.TwoTone.Extension,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(96.dp)
+                                    .padding(bottom = 16.dp),
+                            )
+                        }
+                        Text(
+                            text =
+                                if (uiState.search.isNotEmpty()) {
+                                    stringResource(R.string.search_no_any_match)
+                                } else if (uiState.isRefreshing) {
+                                    ""
+                                } else {
+                                    stringResource(R.string.module_empty)
+                                },
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )'''
+    if _old_empty not in _mp116:
+        sys.exit('v116 modulepage empty anchor miss')
+    _mp116 = _mp116.replace(_old_empty, _new_empty, 1)
+    open(_pmp116, 'w', encoding='utf-8').write(_mp116)
+print('v116 modulepage ok')
+
+_pms116 = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/MainScreen.kt'
+_ms116 = open(_pms116, encoding='utf-8').read()
+if 'modulePageEnabled' not in _ms116:
+    for _a, _b in [
+        ('import androidx.lifecycle.compose.collectAsStateWithLifecycle',
+         'import androidx.lifecycle.compose.LifecycleResumeEffect\nimport androidx.lifecycle.compose.collectAsStateWithLifecycle'),
+        ('import org.bakasu.bakasu.ui.viewmodel.HomeViewModel',
+         'import org.bakasu.bakasu.ui.viewmodel.HomeViewModel\nimport org.bakasu.bakasu.ui.viewmodel.ModuleUiAction\nimport org.bakasu.bakasu.ui.viewmodel.ModuleViewModel'),
+    ]:
+        if _a not in _ms116:
+            sys.exit('v116 mainscreen import anchor miss: ' + _a)
+        _ms116 = _ms116.replace(_a, _b, 1)
+    _old_ms = '''    val homeViewModel = koinViewModel<HomeViewModel>()
+    val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val pages = remember(homeState.systemStatus.isFullFeatured) {'''
+    _new_ms = '''    val homeViewModel = koinViewModel<HomeViewModel>()
+    val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val moduleViewModel = koinViewModel<ModuleViewModel>()
+    val modulePageEnabled = homeState.systemStatus.isFullFeatured
+    LifecycleResumeEffect(modulePageEnabled, moduleViewModel) {
+        if (modulePageEnabled) {
+            moduleViewModel.dispatch(ModuleUiAction.LoadInitialData)
+        }
+        onPauseOrDispose {}
+    }
+    val pages = remember(homeState.systemStatus.isFullFeatured) {'''
+    if _old_ms not in _ms116:
+        sys.exit('v116 mainscreen body anchor miss')
+    _ms116 = _ms116.replace(_old_ms, _new_ms, 1)
+    open(_pms116, 'w', encoding='utf-8').write(_ms116)
+print('v116 mainscreen ok')
+
+_phv116 = 'common/src/main/java/org/bakasu/bakasu/ui/viewmodel/HomeViewModel.kt'
+_hv116 = open(_phv116, encoding='utf-8').read()
+if 'moduleImplementSignature' not in _hv116:
+    _old_hv_head = ''') : ViewModel() {
+    val uiState = combine('''
+    _new_hv_head = ''') : ViewModel() {
+    private var moduleImplementSignature: String? = null
+    private var cachedZygiskImplement: String = "None"
+    private var cachedMetaModuleImplement: String = "None"
+
+    val uiState = combine('''
+    if _old_hv_head not in _hv116:
+        sys.exit('v116 homeviewmodel head anchor miss')
+    _hv116 = _hv116.replace(_old_hv_head, _new_hv_head, 1)
+    _old_hv_body = '''        homeState.copy(
+            systemInfo = homeState.systemInfo.copy(
+                moduleCount = moduleCount,
+                superuserCount = superuserCount,
+                zygiskImplement = ksuCliRepository.getZygiskImplement(),
+                metaModuleImplement = ksuCliRepository.getMetaModuleImplement(),
+            ),
+        )'''
+    _new_hv_body = '''        val implementationSignature = moduleState.modules
+            .map { "${it.dirId}:${it.enabled}:${it.remove}" }
+            .sorted()
+            .joinToString(",") + ":" + moduleState.metaModuleStatus
+        if (moduleImplementSignature != implementationSignature) {
+            moduleImplementSignature = implementationSignature
+            cachedZygiskImplement = ksuCliRepository.getZygiskImplement()
+            cachedMetaModuleImplement = ksuCliRepository.getMetaModuleImplement()
+        }
+        homeState.copy(
+            systemInfo = homeState.systemInfo.copy(
+                moduleCount = moduleCount,
+                superuserCount = superuserCount,
+                zygiskImplement = cachedZygiskImplement,
+                metaModuleImplement = cachedMetaModuleImplement,
+            ),
+        )'''
+    if _old_hv_body not in _hv116:
+        sys.exit('v116 homeviewmodel body anchor miss')
+    _hv116 = _hv116.replace(_old_hv_body, _new_hv_body, 1)
+    open(_phv116, 'w', encoding='utf-8').write(_hv116)
+print('v116 homeviewmodel ok')
