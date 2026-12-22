@@ -3227,3 +3227,337 @@ if 'moduleImplementSignature' not in _hv116:
     _hv116 = _hv116.replace(_old_hv_body, _new_hv_body, 1)
     open(_phv116, 'w', encoding='utf-8').write(_hv116)
 print('v116 homeviewmodel ok')
+
+# ===== v117. 35348 纯收益：首页文案+KPM 计数、susfs 共享 shell、shell 探测缓存、去重 module list、砍掉 isOfficialSignature 检查 =====
+_pkc117 = 'common/src/main/java/org/bakasu/bakasu/data/shell/KsuCli.kt'
+_c117 = open(_pkc117, encoding='utf-8').read()
+if 'shellProbePrefs' not in _c117:
+    _old_kc117 = '''    private val nativeLibraryDir = context.applicationInfo.nativeLibraryDir
+    private val shellLock = Any()'''
+    _new_kc117 = '''    private val nativeLibraryDir = context.applicationInfo.nativeLibraryDir
+    private val shellProbePrefs = context.applicationContext
+        .getSharedPreferences("ksu_shell_probe", Context.MODE_PRIVATE)
+    private val shellLock = Any()'''
+    if _old_kc117 not in _c117:
+        sys.exit('v117 kucli prefs anchor miss')
+    _c117 = _c117.replace(_old_kc117, _new_kc117, 1)
+    _old_probe117 = '''    fun generateMainShellBuilder(): Shell.Builder {
+        val builder = Shell.Builder.create()
+        try {
+            builder.setCommands(getKsuDaemonPath(), "debug", "su")
+            builder.build().close()
+        } catch (e: Throwable) {
+            Log.w(TAG, "ksu failed: ", e)
+            try {
+                builder.setCommands("su")
+                builder.build().close()
+            } catch (e: Throwable) {
+                Log.e(TAG, "su failed: ", e)
+                builder.setCommands("sh")
+                builder.build().close()
+            }
+        }
+
+        return builder
+    }'''
+    _new_probe117 = '''    fun generateMainShellBuilder(): Shell.Builder {
+        val builder = Shell.Builder.create()
+        if (shellProbePrefs.getInt("ksud_su_ok_version", -1) == BuildConfig.VERSION_CODE) {
+            builder.setCommands(getKsuDaemonPath(), "debug", "su")
+            return builder
+        }
+        try {
+            builder.setCommands(getKsuDaemonPath(), "debug", "su")
+            builder.build().close()
+            shellProbePrefs.edit().putInt("ksud_su_ok_version", BuildConfig.VERSION_CODE).apply()
+        } catch (e: Throwable) {
+            Log.w(TAG, "ksu failed: ", e)
+            try {
+                builder.setCommands("su")
+                builder.build().close()
+            } catch (e: Throwable) {
+                Log.e(TAG, "su failed: ", e)
+                builder.setCommands("sh")
+                builder.build().close()
+            }
+        }
+
+        return builder
+    }'''
+    if _old_probe117 not in _c117:
+        sys.exit('v117 kucli probe anchor miss')
+    _c117 = _c117.replace(_old_probe117, _new_probe117, 1)
+    open(_pkc117, 'w', encoding='utf-8').write(_c117)
+print('v117 kucli probe cache ok')
+
+_pkr117 = 'common/src/main/java/org/bakasu/bakasu/data/kernel/KernelRepository.kt'
+_kr117 = open(_pkr117, encoding='utf-8').read()
+if 'isOfficialSignature' in _kr117:
+    _old_kr117 = '''            isSELinuxPermissive = runCatching { isSELinuxPermissive() }.getOrDefault(false),
+            isOfficialSignature = runCatching {
+                ksuCliRepository.isOfficialSignature(application.packageResourcePath)
+            }.getOrDefault(false),
+            kernelPatchImplementation = runCatching {'''
+    _new_kr117 = '''            isSELinuxPermissive = runCatching { isSELinuxPermissive() }.getOrDefault(false),
+            kernelPatchImplementation = runCatching {'''
+    if _old_kr117 not in _kr117:
+        sys.exit('v117 kernel repo anchor miss')
+    _kr117 = _kr117.replace(_old_kr117, _new_kr117, 1)
+    open(_pkr117, 'w', encoding='utf-8').write(_kr117)
+print('v117 official-sign check removed')
+
+_psus117 = 'common/src/main/java/org/bakasu/bakasu/data/susfs/SuSFSConfigHelper.kt'
+_sus117 = open(_psus117, encoding='utf-8').read()
+if 'val result = ksuCliRepository.withNewRootShell {\n                newJob()\n                    .add("${shellQuote(ksuCliRepository.getKsuDaemonPath())} susfs $command")' in _sus117:
+    _old_sus117 = '''            val result = ksuCliRepository.withNewRootShell {
+                newJob()
+                    .add("${shellQuote(ksuCliRepository.getKsuDaemonPath())} susfs $command")
+                    .to(stdout, stderr)
+                    .exec()
+            }'''
+    _new_sus117 = '''            val result = ksuCliRepository.getRootShell()
+                .newJob()
+                .add("${shellQuote(ksuCliRepository.getKsuDaemonPath())} susfs $command")
+                .to(stdout, stderr)
+                .exec()'''
+    if _old_sus117 not in _sus117:
+        sys.exit('v117 susfs anchor miss')
+    _sus117 = _sus117.replace(_old_sus117, _new_sus117, 1)
+    open(_psus117, 'w', encoding='utf-8').write(_sus117)
+print('v117 susfs shared shell ok')
+
+_pcr117 = 'common/src/main/java/org/bakasu/bakasu/data/count/CountRepository.kt'
+_cr117 = open(_pcr117, encoding='utf-8').read()
+if 'KpmCounter' not in _cr117:
+    _old_cr117 = '''data class CountState(
+    val superuserCount: Int = 0,
+    val moduleCount: Int = 0,
+)
+
+class CountRepository(
+    private val ksuCliRepository: KsuCliRepository,
+) {
+    private val mutableState = MutableStateFlow(CountState())
+    val state: StateFlow<CountState> = mutableState.asStateFlow()
+
+    suspend fun refresh() {
+        val (superuserCount, moduleCount) = withContext(Dispatchers.IO) {
+            ksuCliRepository.getSuperuserCount() to ksuCliRepository.getModuleCount()
+        }
+        mutableState.update {
+            it.copy(superuserCount = superuserCount, moduleCount = moduleCount)
+        }
+    }
+}'''
+    _new_cr117 = '''data class CountState(
+    val superuserCount: Int = 0,
+    val moduleCount: Int = 0,
+    val kpmCount: Int = 0,
+)
+
+interface KpmCounter {
+    suspend fun count(): Int
+}
+
+class CountRepository(
+    private val ksuCliRepository: KsuCliRepository,
+    private val kpmCounter: KpmCounter,
+) {
+    private val mutableState = MutableStateFlow(CountState())
+    val state: StateFlow<CountState> = mutableState.asStateFlow()
+
+    suspend fun refresh() {
+        val superuserCount = withContext(Dispatchers.IO) { ksuCliRepository.getSuperuserCount() }
+        val kpmCount = withContext(Dispatchers.IO) { runCatching { kpmCounter.count() }.getOrDefault(0) }
+        mutableState.update {
+            it.copy(superuserCount = superuserCount, kpmCount = kpmCount)
+        }
+    }
+}'''
+    if _old_cr117 not in _cr117:
+        sys.exit('v117 count repo anchor miss')
+    _cr117 = _cr117.replace(_old_cr117, _new_cr117, 1)
+    open(_pcr117, 'w', encoding='utf-8').write(_cr117)
+print('v117 count repo ok')
+
+_pmob117 = 'mobile/src/main/java/org/bakasu/bakasu/di/PlatformModules.kt'
+_mob117 = open(_pmob117, encoding='utf-8').read()
+if 'KpmCounter' not in _mob117:
+    _a117 = 'import org.bakasu.bakasu.data.settings.CardAppearanceSettings'
+    if _a117 not in _mob117:
+        sys.exit('v117 mobile imports anchor miss')
+    _mob117 = _mob117.replace(_a117, 'import kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.withContext\nimport org.bakasu.bakasu.data.count.KpmCounter\n' + _a117, 1)
+    _a117b = 'import org.bakasu.bakasu.ui.viewmodel.CompanionBridgeViewModel'
+    if _a117b not in _mob117:
+        sys.exit('v117 mobile import2 anchor miss')
+    _mob117 = _mob117.replace(_a117b, 'import org.bakasu.bakasu.ui.screen.kpm.KpmBridge\n' + _a117b, 1)
+    _old_mob117 = '''private val platformCoreModule = module {
+    single { ManagerDevice.MOBILE }
+    singleOf(::MobileBridgeIntents) bind BridgeIntents::class
+}'''
+    _new_mob117 = '''private val platformCoreModule = module {
+    single { ManagerDevice.MOBILE }
+    singleOf(::MobileBridgeIntents) bind BridgeIntents::class
+    single<KpmCounter> {
+        object : KpmCounter {
+            override suspend fun count(): Int = withContext(Dispatchers.IO) { KpmBridge.nums() }
+        }
+    }
+}'''
+    if _old_mob117 not in _mob117:
+        sys.exit('v117 mobile core module anchor miss')
+    _mob117 = _mob117.replace(_old_mob117, _new_mob117, 1)
+    open(_pmob117, 'w', encoding='utf-8').write(_mob117)
+print('v117 mobile kpm counter ok')
+
+_pwear117 = 'wear/src/main/java/org/bakasu/bakasu/di/PlatformModules.kt'
+_wear117 = open(_pwear117, encoding='utf-8').read()
+if 'KpmCounter' not in _wear117:
+    _a117w = 'import org.bakasu.bakasu.domain.model.ManagerDevice'
+    if _a117w not in _wear117:
+        sys.exit('v117 wear import anchor miss')
+    _wear117 = _wear117.replace(_a117w, 'import org.bakasu.bakasu.data.count.KpmCounter\n' + _a117w, 1)
+    _old_wear117 = '''private val platformCoreModule = module {
+    single { ManagerDevice.WEAR }
+    single { BridgeIntents { context -> Intent(context, MainActivity::class.java) } }
+}'''
+    _new_wear117 = '''private val platformCoreModule = module {
+    single { ManagerDevice.WEAR }
+    single { BridgeIntents { context -> Intent(context, MainActivity::class.java) } }
+    single<KpmCounter> {
+        object : KpmCounter {
+            override suspend fun count(): Int = 0
+        }
+    }
+}'''
+    if _old_wear117 not in _wear117:
+        sys.exit('v117 wear core module anchor miss')
+    _wear117 = _wear117.replace(_old_wear117, _new_wear117, 1)
+    open(_pwear117, 'w', encoding='utf-8').write(_wear117)
+print('v117 wear kpm counter ok')
+
+_phr117 = 'common/src/main/java/org/bakasu/bakasu/domain/model/HomeRuntime.kt'
+_hr117 = open(_phr117, encoding='utf-8').read()
+if 'kpmModuleCount' not in _hr117:
+    _old_hr117 = '''    val superuserCount: Int = 0,
+    val moduleCount: Int = 0,
+    val managersList: ManagerRuntimeInfo? = null,'''
+    _new_hr117 = '''    val superuserCount: Int = 0,
+    val moduleCount: Int = 0,
+    val kpmModuleCount: Int = 0,
+    val managersList: ManagerRuntimeInfo? = null,'''
+    if _old_hr117 not in _hr117:
+        sys.exit('v117 home runtime anchor miss')
+    _hr117 = _hr117.replace(_old_hr117, _new_hr117, 1)
+    open(_phr117, 'w', encoding='utf-8').write(_hr117)
+print('v117 home runtime ok')
+
+_phv117 = 'common/src/main/java/org/bakasu/bakasu/ui/viewmodel/HomeViewModel.kt'
+_hv117 = open(_phv117, encoding='utf-8').read()
+if 'kpmModuleCount' not in _hv117:
+    _old_hva117 = '''                moduleCount = moduleCount,
+                superuserCount = superuserCount,
+                zygiskImplement = cachedZygiskImplement,'''
+    _new_hva117 = '''                moduleCount = moduleCount,
+                kpmModuleCount = countState.kpmCount,
+                superuserCount = superuserCount,
+                zygiskImplement = cachedZygiskImplement,'''
+    if _old_hva117 not in _hv117:
+        sys.exit('v117 home vm combine anchor miss')
+    _hv117 = _hv117.replace(_old_hva117, _new_hva117, 1)
+    _old_hvb117 = '''sealed interface HomeUiAction {
+    data object AwaitInitialData : HomeUiAction
+    data class Refresh(val showIndicator: Boolean = true) : HomeUiAction'''
+    _new_hvb117 = '''sealed interface HomeUiAction {
+    data object AwaitInitialData : HomeUiAction
+    data object RefreshCounts : HomeUiAction
+    data class Refresh(val showIndicator: Boolean = true) : HomeUiAction'''
+    if _old_hvb117 not in _hv117:
+        sys.exit('v117 home vm action anchor miss')
+    _hv117 = _hv117.replace(_old_hvb117, _new_hvb117, 1)
+    _old_hvc117 = '''            HomeUiAction.AwaitInitialData -> viewModelScope.launch { awaitInitialData() }
+
+            is HomeUiAction.Refresh -> refreshData(action.showIndicator)'''
+    _new_hvc117 = '''            HomeUiAction.AwaitInitialData -> viewModelScope.launch { awaitInitialData() }
+
+            HomeUiAction.RefreshCounts -> viewModelScope.launch { countRepository.refresh() }
+
+            is HomeUiAction.Refresh -> refreshData(action.showIndicator)'''
+    if _old_hvc117 not in _hv117:
+        sys.exit('v117 home vm dispatch anchor miss')
+    _hv117 = _hv117.replace(_old_hvc117, _new_hvc117, 1)
+    open(_phv117, 'w', encoding='utf-8').write(_hv117)
+print('v117 home vm ok')
+
+_php117 = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt'
+_hp117 = open(_php117, encoding='utf-8').read()
+if 'countsRefreshedOnce' not in _hp117:
+    _old_hpa117 = '''    LaunchedEffect(Unit) {
+        viewModel.dispatch(HomeUiAction.AwaitInitialData)
+    }
+'''
+    _new_hpa117 = '''    LaunchedEffect(Unit) {
+        viewModel.dispatch(HomeUiAction.AwaitInitialData)
+    }
+
+    val selectedPage = LocalSelectedPage.current
+    val countsRefreshedOnce = remember { mutableStateOf(false) }
+    LaunchedEffect(selectedPage) {
+        if (selectedPage == 0) {
+            if (countsRefreshedOnce.value) viewModel.dispatch(HomeUiAction.RefreshCounts)
+            countsRefreshedOnce.value = true
+        }
+    }
+'''
+    if _old_hpa117 not in _hp117:
+        sys.exit('v117 homepage effect anchor miss')
+    _hp117 = _hp117.replace(_old_hpa117, _new_hpa117, 1)
+    _old_hpb117 = '''                description = stringResource(
+                    R.string.home_short_info,
+                    uiState.systemInfo.superuserCount,
+                    uiState.systemInfo.moduleCount,
+                ),'''
+    _new_hpb117 = '''                description = stringResource(
+                    R.string.home_short_info,
+                    uiState.systemInfo.superuserCount,
+                    uiState.systemInfo.kpmModuleCount,
+                    uiState.systemInfo.moduleCount,
+                ),'''
+    if _old_hpb117 not in _hp117:
+        sys.exit('v117 homepage description anchor miss')
+    _hp117 = _hp117.replace(_old_hpb117, _new_hpb117, 1)
+    open(_php117, 'w', encoding='utf-8').write(_hp117)
+print('v117 homepage ok')
+
+# strings
+_pzh117 = 'common/src/main/res/values-zh-rCN/strings.xml'
+_sz117 = open(_pzh117, encoding='utf-8').read()
+_o = '<string name="home_short_info">%1$d 个超级用户, %2$d 个模块</string>'
+_n = '<string name="home_short_info">%1$d 个超级用户  %2$d 个内核模块  %3$d 个系统模块</string>'
+if _o in _sz117:
+    open(_pzh117, 'w', encoding='utf-8').write(_sz117.replace(_o, _n, 1))
+print('v117 zh-rCN string ok')
+
+_pzhk117 = 'common/src/main/res/values-zh-rHK/strings.xml'
+_sk117 = open(_pzhk117, encoding='utf-8').read()
+_o = '<string name="home_short_info">超級使用者：%1$d，模組：%2$d</string>'
+_n = '<string name="home_short_info">%1$d 個超級使用者  %2$d 個核心模組  %3$d 個系統模組</string>'
+if _o in _sk117:
+    open(_pzhk117, 'w', encoding='utf-8').write(_sk117.replace(_o, _n, 1))
+print('v117 zh-rHK string ok')
+
+_pzht117 = 'common/src/main/res/values-zh-rTW/strings.xml'
+_st117 = open(_pzht117, encoding='utf-8').read()
+_o = '<string name="home_short_info">%1$d個超級使用者, %2$d個模組</string>'
+_n = '<string name="home_short_info">%1$d 個超級使用者  %2$d 個核心模組  %3$d 個系統模組</string>'
+if _o in _st117:
+    open(_pzht117, 'w', encoding='utf-8').write(_st117.replace(_o, _n, 1))
+print('v117 zh-rTW string ok')
+
+_pdef117 = 'common/src/main/res/values/strings.xml'
+_sd117 = open(_pdef117, encoding='utf-8').read()
+_o = '<string name="home_short_info">SuperUser: %1$d, Modules: %2$d</string>'
+_n = '<string name="home_short_info">%1$d superusers  %2$d kernel modules  %3$d system modules</string>'
+if _o in _sd117:
+    open(_pdef117, 'w', encoding='utf-8').write(_sd117.replace(_o, _n, 1))
+print('v117 default string ok')
