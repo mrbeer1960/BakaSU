@@ -4421,3 +4421,720 @@ if 'ExperimentalMaterial3ExpressiveApi' not in _kp124:
     _kp124 = _kp124.replace(_old_opt124, _new_opt124, 1)
     open(_pkp124, 'w', encoding='utf-8').write(_kp124)
 print('v124 kmppage optin ok')
+
+# ===== v125. 纯收益优化：ensureTools 免重拷 / KpmEmbed 合并 shell+bs=1M / KpmBridge 共享 root shell / zygisk+meta 单命令 / 清理死代码 =====
+_pb125 = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmBridge.kt'
+open(_pb125, 'w', encoding='utf-8').write(r'''package org.bakasu.bakasu.ui.screen.kpm
+
+import android.content.Context
+import com.topjohnwu.superuser.Shell
+import java.io.File
+import org.bakasu.bakasu.BuildConfig
+
+/** 一个已安装的内核模块 */
+data class KpmModule(
+    val name: String,
+    val version: String = "",
+    val author: String = "",
+    val args: String = "",
+    val description: String = "",
+    val loaded: Boolean = false,
+    val embedded: Boolean = false,
+)
+
+/**
+ * KPM 前端桥接。
+ *
+ * 加载 / 卸载 / 列表 / 信息 / 控制：统一走 root shell（ksud kpm → kpatch）。
+ * 不走 JNI：App 普通 uid 直接发 supercall 会被内核拒（实测 num=-1、list 空、hello 空）。
+ * 只读内核分区、释放工具：同样通过 root shell。
+ *
+ * shell 优先复用 KsuCliRepository 的共享 root shell（由 DI 注入），
+ * 未注入时退回 libsu 的 MainShell。
+ */
+object KpmBridge {
+    private const val KPATCH = "/data/adb/ksu/bin/kpatch"
+
+    @Volatile
+    private var sharedRunner: ((String) -> Pair<Int, String>)? = null
+
+    fun attachSharedShell(runner: (String) -> Pair<Int, String>) {
+        sharedRunner = runner
+    }
+
+    internal fun sh(cmd: String): Pair<Int, String> {
+        sharedRunner?.let { runner ->
+            return try {
+                runner(cmd)
+            } catch (t: Throwable) {
+                Pair(-1, t.message ?: "error")
+            }
+        }
+        return try {
+            val r = Shell.cmd(cmd).exec()
+            Pair(r.code, (r.out + r.err).joinToString("\n").trim())
+        } catch (t: Throwable) {
+            Pair(-1, t.message ?: "error")
+        }
+    }
+
+    /** kpatch kpm <args>（root shell；直接调 kpatch，不再经 ksud 转发） */
+    private fun kpm(vararg args: String): Pair<Int, String> =
+        sh((listOf(KPATCH, "kpm") + args).joinToString(" "))
+
+    fun nums(): Int = kpm("num").second.trim().toIntOrNull() ?: 0
+
+    private fun loadedNames(context: Context): Set<String> =
+        kpm("list").second.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    private fun parseInfo(context: Context, name: String, loaded: Set<String>): KpmModule {
+        val fields = HashMap<String, String>()
+        val text = kpm("info", name).second
+        text.lines().forEach { line ->
+            val idx = line.indexOf('=')
+            if (idx > 0) {
+                fields[line.substring(0, idx).trim()] = line.substring(idx + 1).trim()
+            }
+        }
+        return KpmModule(
+            name = name,
+            version = fields["version"].orEmpty(),
+            author = fields["author"].orEmpty(),
+            args = fields["args"].orEmpty(),
+            description = fields["description"].orEmpty(),
+            loaded = loaded.contains(name),
+            embedded = fields["embedded"] == "1",
+        )
+    }
+
+    fun installed(context: Context): List<KpmModule> {
+        ensureTools(context, listOf("kpatch"))
+        val loaded = loadedNames(context)
+        val embedded = embeddedNamesFromKernel()
+        val names = (loaded + embedded).distinct().sorted()
+        return names.map { n ->
+            val info = parseInfo(context, n, loaded)
+            info.copy(embedded = info.embedded || embedded.contains(n))
+        }
+    }
+
+    /** 内核 extra 表里的嵌入清单（新版 kpimg 的 kpm embedded 命令；旧内核不支持时返回空） */
+    private fun embeddedNamesFromKernel(): Set<String> {
+        val (rc, text) = kpm("embedded")
+        if (rc != 0) return emptySet()
+        return text.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    /** 从任意路径加载（不落地，重启即失效） */
+    fun load(path: String): String {
+        val (rc, text) = kpm("load", "'$path'")
+        return if (rc == 0) text else "失败(code=$rc)：$text"
+    }
+
+    fun unload(name: String): String {
+        val (rc, text) = kpm("unload", name)
+        return if (rc == 0) text else "失败(code=$rc)：$text"
+    }
+
+    fun info(context: Context, name: String): String = kpm("info", name).second
+
+    /** 用 kptools 读 .kpm 内部的模块名 */
+    fun moduleName(path: String): String? =
+        sh("/data/adb/ksu/bin/kptools -l -M '$path' 2>/dev/null").second
+            .lines().firstOrNull { it.startsWith("name=") }
+            ?.substringAfter("name=")?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun control(name: String, args: String): String {
+        val (rc, text) = kpm("ctl0", name, args)
+        return if (rc == 0) text.ifBlank { "ok" } else text.ifBlank { "error: $rc" }
+    }
+
+    /** 把 APK assets 里的二进制释放到 /data/adb/ksu/bin（只能走 root shell） */
+    fun ensureTools(context: Context, assets: List<String>): String? {
+        if (assets.isEmpty()) return null
+        val prefs = context.getSharedPreferences("kpm_tools", Context.MODE_PRIVATE)
+        val allReleased = assets.all { prefs.getInt("released_$it", -1) == BuildConfig.VERSION_CODE }
+        if (allReleased) {
+            val check = assets.joinToString(" && ") { "[ -x '/data/adb/ksu/bin/$it' ]" } +
+                " && echo kpmtools-ok"
+            if (sh(check).second.contains("kpmtools-ok")) return null
+        }
+        val cacheDir = File(context.cacheDir, "kpmbin")
+        if (!cacheDir.exists()) cacheDir.mkdirs()
+        for (name in assets) {
+            val tmp = File(cacheDir, name)
+            try {
+                context.assets.open("kpm/$name").use { i ->
+                    tmp.outputStream().use { o -> i.copyTo(o) }
+                }
+            } catch (t: Throwable) {
+                return "读取 APK 内 $name 失败：${t.message}"
+            }
+            val (code, out) = sh(
+                "mkdir -p /data/adb/ksu/bin && cp -f '${tmp.absolutePath}' '/data/adb/ksu/bin/$name' " +
+                    "&& chmod 755 '/data/adb/ksu/bin/$name'"
+            )
+            if (code != 0) return "释放 $name 失败：$out"
+            prefs.edit().putInt("released_$name", BuildConfig.VERSION_CODE).apply()
+        }
+        return null
+    }
+}
+''')
+_pe125 = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmEmbed.kt'
+open(_pe125, 'w', encoding='utf-8').write(r'''package org.bakasu.bakasu.ui.screen.kpm
+
+import android.content.Context
+import android.net.Uri
+import java.io.File
+
+/**
+ * 真·嵌入：把 .kpm 写进 boot 镜像（APatch 的「嵌入」同思路）。
+ *
+ *   dd boot_<slot> → boot.img
+ *   magiskboot unpack boot.img            → kernel
+ *   kptools -p -i kernel -k kpimg -M <kpm> -T kpm -o kernel.new
+ *   magiskboot repack boot.img            → new-boot.img
+ *   dd new-boot.img → boot_<slot>
+ *
+ * 所有 /data/adb、/data/local/tmp 的读写都走 root shell（App 自身无权限）。
+ * 不自动备份 boot（由用户自行负责）。
+ */
+object KpmEmbed {
+    private const val BIN_DIR = "/data/adb/ksu/bin"
+    private const val KTOOLS = "$BIN_DIR/kptools"
+    private const val KPIMG = "$BIN_DIR/kpimg"
+    private const val MAGISKBOOT = "$BIN_DIR/magiskboot"
+    private const val WORK = "/tmp/kpm-embed"
+
+    private fun sh(cmd: String): Pair<Int, String> = KpmBridge.sh(cmd)
+
+    private fun exists(path: String): Boolean = sh("[ -s '$path' ] && echo yes").second.contains("yes")
+
+    /** 读取 boot 并解包（一次 shell 往返） */
+    private fun ddUnpack(dev: String): Pair<Int, String> =
+        sh("dd if=$dev of=$WORK/boot.img bs=1048576 2>&1 && cd $WORK && $MAGISKBOOT unpack boot.img 2>&1")
+
+    /** 清空工作目录 + 读取 boot 并解包（一次 shell 往返） */
+    private fun freshDdUnpack(dev: String): Pair<Int, String> =
+        sh("rm -rf $WORK && mkdir -p $WORK && dd if=$dev of=$WORK/boot.img bs=1048576 2>&1 && cd $WORK && $MAGISKBOOT unpack boot.img 2>&1")
+
+    /** 换入新 kernel，重打包并写回分区（一次 shell 往返） */
+    private fun finishWrite(dev: String): Pair<Int, String> =
+        sh("cd $WORK && mv -f kernel.new kernel && rm -f new-boot.img && $MAGISKBOOT repack boot.img new-boot.img 2>&1 && dd if=$WORK/new-boot.img of=$dev bs=1048576 2>&1 && sync && cd / && rm -rf $WORK")
+
+    /** shell 单引号转义（模块名拼进 -E 参数） */
+    private fun quoteName(name: String): String = "'" + name.replace("'", "'\\''") + "'"
+
+    /** 解析 kptools -l -i kernel 的 INI，取现有 KPM extra 的 (name, type)，重建时用 -E 保留 */
+    private fun existingKpmExtras(): List<Pair<String, String>> {
+        val extras = ArrayList<Pair<String, String>>()
+        var inExtras = false
+        var curType = ""
+        var curName = ""
+        fun flush() {
+            if (inExtras && curType == "kpm" && curName.isNotBlank()) extras.add(curName to curType)
+        }
+        for (raw in sh("cd $WORK && $KTOOLS -l -i kernel 2>&1").second.lines()) {
+            val line = raw.trim()
+            if (line.startsWith("[extras]")) {
+                inExtras = true
+                curType = ""
+                curName = ""
+                continue
+            }
+            if (line.startsWith("[")) {
+                if (line.startsWith("[extra ")) {
+                    flush()
+                    curType = ""
+                    curName = ""
+                } else {
+                    flush()
+                    inExtras = false
+                }
+                continue
+            }
+            if (!inExtras) continue
+            if (line.startsWith("type=")) curType = line.removePrefix("type=").trim()
+            if (line.startsWith("name=")) curName = line.removePrefix("name=").trim()
+        }
+        flush()
+        return extras
+    }
+
+    fun embed(context: Context, moduleUri: Uri, onStep: (String) -> Unit = {}): String {
+        val log = StringBuilder()
+        fun step(msg: String) {
+            log.append(msg).append('\n')
+            onStep(msg)
+        }
+
+        KpmBridge.ensureTools(context, listOf("kptools", "kpimg", "magiskboot"))
+            ?.let { return it }
+
+        val slot = sh("getprop ro.boot.slot_suffix").second.trim().ifBlank { "_a" }
+        val dev = "/dev/block/by-name/boot$slot"
+        step("目标分区：$dev")
+
+        val cacheKpm = File(context.cacheDir, "embed-${System.currentTimeMillis()}.kpm")
+        try {
+            context.contentResolver.openInputStream(moduleUri)?.use { i ->
+                cacheKpm.outputStream().use { o -> i.copyTo(o) }
+            } ?: return "读取所选文件失败"
+        } catch (t: Throwable) {
+            return "读取所选文件失败：${t.message}"
+        }
+
+        val kpm = "$WORK/module.kpm"
+        val front = sh(
+            "rm -rf $WORK && mkdir -p $WORK && cp -f '${cacheKpm.absolutePath}' '$kpm' && chmod 644 '$kpm' " +
+                "&& dd if=$dev of=$WORK/boot.img bs=1048576 2>&1 && cd $WORK && $MAGISKBOOT unpack boot.img 2>&1"
+        )
+        step("准备模块 + 读取 boot + 解包：code=${front.first}")
+        if (front.first != 0) {
+            return log.toString() + "准备/读取/解包失败：${front.second.take(400)}"
+        }
+
+        val existing = existingKpmExtras()
+        val newKpmName = KpmBridge.moduleName(kpm).orEmpty()
+        val keepArgs = existing.filter { it.first != newKpmName }.joinToString(" ") { "-E ${quoteName(it.first)}" }
+        if (existing.isNotEmpty()) step("现有嵌入：" + existing.joinToString(", ") { it.first })
+        val r = sh("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepArgs -M $kpm -T kpm -o kernel.new 2>&1")
+        step("打补丁 + 嵌入：code=${r.first}")
+        if (r.first != 0 || !exists("$WORK/kernel.new")) {
+            return log.toString() + "打补丁失败：${r.second.takeLast(600)}"
+        }
+
+        val tail = finishWrite(dev)
+        step("重打包 + 写入：code=${tail.first}")
+        if (tail.first != 0) {
+            return log.toString() + "重打包/写入失败：${tail.second.take(400)}"
+        }
+
+        cacheKpm.delete()
+        step("完成，重启后由内核直接加载该模块")
+        return log.toString()
+    }
+
+/**
+ * 「重新修补」：把 boot 里嵌入的模块替换成给定的一组。
+ * 一个都不选 = 清空（kptools -p 是重建语义，没 -M 的就没了）。
+ */
+fun repatch(context: Context, moduleUris: List<Uri>, onStep: (String) -> Unit = {}): String {
+    val log = StringBuilder()
+    fun step(msg: String) {
+        log.append(msg).append('\n')
+        onStep(msg)
+    }
+
+    KpmBridge.ensureTools(context, listOf("kptools", "kpimg", "magiskboot"))?.let { return it }
+
+    val slot = sh("getprop ro.boot.slot_suffix").second.trim().ifBlank { "_a" }
+    val dev = "/dev/block/by-name/boot$slot"
+    step("目标分区：$dev，保留模块 ${moduleUris.size} 个")
+
+    val pairs = ArrayList<Pair<File, String>>()
+    moduleUris.forEachIndexed { index, uri ->
+        val tmp = File(context.cacheDir, "keep-$index.kpm")
+        try {
+            context.contentResolver.openInputStream(uri)?.use { i ->
+                tmp.outputStream().use { o -> i.copyTo(o) }
+            } ?: return "读取第 ${index + 1} 个文件失败"
+        } catch (t: Throwable) {
+            return "读取第 ${index + 1} 个文件失败：${t.message}"
+        }
+        pairs.add(tmp to "$WORK/keep-$index.kpm")
+    }
+    val copyScript = StringBuilder("rm -rf $WORK && mkdir -p $WORK")
+    pairs.forEach { (tmp, dst) ->
+        copyScript.append(" && cp -f '${tmp.absolutePath}' '$dst' && chmod 644 '$dst'")
+    }
+    val copied = sh(copyScript.toString())
+    if (copied.first != 0) {
+        pairs.forEach { it.first.delete() }
+        return log.toString() + "复制模块失败：${copied.second.take(300)}"
+    }
+
+    val args = StringBuilder()
+    val kept = mutableListOf<String>()
+    pairs.forEach { (tmp, dst) ->
+        tmp.delete()
+        args.append("-M $dst -T kpm ")
+        KpmBridge.moduleName(dst)?.let { kept.add(it) }
+    }
+    step("保留：" + kept.joinToString(", ").ifBlank { "（无，全部清空）" })
+
+    val front = ddUnpack(dev)
+    step("读取 boot + 解包：code=${front.first}")
+    if (front.first != 0) return log.toString() + "读取/解包失败：${front.second.take(300)}"
+
+    val r = sh("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $args-o kernel.new 2>&1")
+    step("重新打补丁：code=${r.first}")
+    if (r.first != 0 || !exists("$WORK/kernel.new")) return log.toString() + "打补丁失败：${r.second.takeLast(600)}"
+
+    val tail = finishWrite(dev)
+    step("重打包 + 写入：code=${tail.first}")
+    if (tail.first != 0) return log.toString() + "重打包/写入失败：${tail.second.take(400)}"
+
+    step("完成，重启后生效")
+    return log.toString()
+}
+
+    /** 从 boot 里移除指定嵌入模块，其余保留（kptools -E 按名保留重建） */
+    fun removeEmbedded(context: Context, name: String, onStep: (String) -> Unit = {}): String {
+        val log = StringBuilder()
+        fun step(msg: String) {
+            log.append(msg).append('\n')
+            onStep(msg)
+        }
+
+        KpmBridge.ensureTools(context, listOf("kptools", "kpimg", "magiskboot"))
+            ?.let { return it }
+
+        val slot = sh("getprop ro.boot.slot_suffix").second.trim().ifBlank { "_a" }
+        val dev = "/dev/block/by-name/boot$slot"
+        step("目标分区：$dev")
+
+        val front = freshDdUnpack(dev)
+        step("读取 boot + 解包：code=${front.first}")
+        if (front.first != 0) return log.toString() + "读取/解包失败：${front.second.take(400)}"
+
+        val extras = ArrayList<Pair<String, String>>()
+        var inExtras = false
+        var curType = "kpm"
+        for (raw in sh("cd $WORK && $KTOOLS -l -i kernel 2>&1").second.lines()) {
+            val line = raw.trim()
+            if (line.startsWith("[extras]")) {
+                inExtras = true
+                continue
+            }
+            if (line.startsWith("[")) {
+                if (!line.startsWith("[extra ")) inExtras = false
+                continue
+            }
+            if (!inExtras) continue
+            if (line.startsWith("type=")) curType = line.removePrefix("type=").trim()
+            if (line.startsWith("name=")) {
+                val n = line.removePrefix("name=").trim()
+                if (n.isNotEmpty()) extras.add(n to curType)
+            }
+        }
+
+        if (extras.isEmpty()) return log.toString() + "boot 里没有嵌入的模块"
+
+        val keep = extras.filter { it.first != name }
+        step("现有嵌入：" + extras.joinToString(", ") { it.first })
+        step("保留：" + (if (keep.isEmpty()) "(none)" else keep.joinToString(", ") { it.first }))
+
+        val keepArgs = keep.joinToString(" ") { "-E ${quoteName(it.first)} -T ${it.second}" }
+        val cmd = if (keep.isEmpty()) {
+            "cd $WORK && $KTOOLS -p -i kernel -k $KPIMG -o kernel.new 2>&1"
+        } else {
+            "cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepArgs -o kernel.new 2>&1"
+        }
+        val r = sh(cmd)
+        step("重建嵌入：code=${r.first}")
+        if (r.first != 0 || !exists("$WORK/kernel.new")) {
+            return log.toString() + "移除失败：${r.second.takeLast(600)}"
+        }
+
+        val tail = finishWrite(dev)
+        step("重打包 + 写入：code=${tail.first}")
+        if (tail.first != 0) {
+            return log.toString() + "重打包/写入失败：${tail.second.take(400)}"
+        }
+
+        step("完成，重启后生效")
+        return log.toString()
+    }
+
+    /** 一次嵌入多个模块：只解包/打补丁/重打包/写回一次 */
+    fun embedMultiple(context: Context, moduleUris: List<Uri>, onStep: (String) -> Unit = {}): String {
+        val log = StringBuilder()
+        fun step(msg: String) {
+            log.append(msg).append('\n')
+            onStep(msg)
+        }
+
+        KpmBridge.ensureTools(context, listOf("kptools", "kpimg", "magiskboot"))
+            ?.let { return it }
+
+        if (moduleUris.isEmpty()) return "没有选择模块"
+
+        val slot = sh("getprop ro.boot.slot_suffix").second.trim().ifBlank { "_a" }
+        val dev = "/dev/block/by-name/boot$slot"
+        step("目标分区：$dev")
+
+        val extraArgs = StringBuilder()
+        val tmpFiles = ArrayList<File>()
+        val copyScript = StringBuilder("rm -rf $WORK && mkdir -p $WORK")
+        var index = 0
+        for (uri in moduleUris) {
+            val cache = File(context.cacheDir, "embed-$index-${System.currentTimeMillis()}.kpm")
+            try {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    cache.outputStream().use { out -> input.copyTo(out) }
+                } ?: return "读取第 ${index + 1} 个文件失败"
+            } catch (t: Throwable) {
+                return "读取第 ${index + 1} 个文件失败：${t.message}"
+            }
+            tmpFiles.add(cache)
+            val dst = "$WORK/m$index.kpm"
+            copyScript.append(" && cp -f '${cache.absolutePath}' '$dst' && chmod 644 '$dst'")
+            extraArgs.append("-M $dst -T kpm ")
+            index++
+        }
+        val copied = sh(copyScript.toString())
+        tmpFiles.forEach { it.delete() }
+        if (copied.first != 0) return log.toString() + "复制模块失败：${copied.second.take(300)}"
+        step("准备 $index 个模块")
+
+        val front = ddUnpack(dev)
+        step("读取 boot + 解包：code=${front.first}")
+        if (front.first != 0) {
+            return log.toString() + "读取/解包失败：${front.second.take(400)}"
+        }
+
+        val existingMulti = existingKpmExtras()
+        val newNames = (0 until index).mapNotNull { i -> KpmBridge.moduleName("$WORK/m$i.kpm") }.toSet()
+        val keepMulti = existingMulti.filter { it.first !in newNames }.joinToString(" ") { "-E ${quoteName(it.first)}" }
+        if (existingMulti.isNotEmpty()) step("现有嵌入：" + existingMulti.joinToString(", ") { it.first })
+        val r = sh("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepMulti $extraArgs -o kernel.new 2>&1")
+        step("打补丁 + 嵌入：code=${r.first}")
+        if (r.first != 0 || !exists("$WORK/kernel.new")) {
+            return log.toString() + "打补丁失败：${r.second.takeLast(600)}"
+        }
+
+        val tail = finishWrite(dev)
+        step("重打包 + 写入：code=${tail.first}")
+        if (tail.first != 0) {
+            return log.toString() + "重打包/写入失败：${tail.second.take(400)}"
+        }
+
+        step("完成，重启后生效")
+        return log.toString()
+    }
+
+    /** 只修补内核（更新 KPatch-Next/kpimg），保留已有嵌入的 KPM，不新增/不删除 */
+    fun patchKernel(context: Context, onStep: (String) -> Unit = {}): String {
+        val log = StringBuilder()
+        fun step(msg: String) {
+            log.append(msg).append('\n')
+            onStep(msg)
+        }
+
+        KpmBridge.ensureTools(context, listOf("kptools", "kpimg", "magiskboot"))?.let { return it }
+
+        val slot = sh("getprop ro.boot.slot_suffix").second.trim().ifBlank { "_a" }
+        val dev = "/dev/block/by-name/boot$slot"
+        step("目标分区：$dev")
+
+        val front = freshDdUnpack(dev)
+        step("读取 boot + 解包：code=${front.first}")
+        if (front.first != 0) return log.toString() + "失败：读取/解包：${front.second.take(400)}"
+
+        val existing = existingKpmExtras()
+        val keepArgs = existing.joinToString(" ") { "-E ${quoteName(it.first)}" }
+        if (existing.isNotEmpty()) step("保留现有嵌入：" + existing.joinToString(", ") { it.first })
+
+        val r = sh("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepArgs -o kernel.new 2>&1")
+        step("打补丁：code=${r.first}")
+        if (r.first != 0 || !exists("$WORK/kernel.new")) {
+            return log.toString() + "失败：打补丁：${r.second.takeLast(600)}"
+        }
+
+        val tail = finishWrite(dev)
+        step("重打包 + 写入：code=${tail.first}")
+        if (tail.first != 0) return log.toString() + "失败：重打包/写入：${tail.second.take(400)}"
+
+        step("完成，重启后生效")
+        return log.toString()
+    }
+}
+''')
+
+_p125 = 'common/src/main/java/org/bakasu/bakasu/data/shell/KsuCli.kt'
+_s125 = open(_p125, encoding='utf-8').read()
+_o125 = r'''import org.bakasu.bakasu.parseKmi
+import org.json.JSONArray
+import org.json.JSONObject'''
+_n125 = r'''import org.bakasu.bakasu.parseKmi
+import org.json.JSONObject'''
+if _o125 not in _s125 or _s125.count(_o125) != 1:
+    sys.exit('v125 import anchor miss')
+_s125 = _s125.replace(_o125, _n125, 1)
+open(_p125, 'w', encoding='utf-8').write(_s125)
+
+_p125 = 'common/src/main/java/org/bakasu/bakasu/data/shell/KsuCli.kt'
+_s125 = open(_p125, encoding='utf-8').read()
+_o125 = r'''    fun getModuleCount(): Int {
+        val result = listModules()
+        runCatching {
+            val array = JSONArray(result)
+            return array.length()
+        }.getOrElse { return 0 }
+    }
+
+'''
+_n125 = r''''''
+if _o125 not in _s125 or _s125.count(_o125) != 1:
+    sys.exit('v125 getModuleCount anchor miss')
+_s125 = _s125.replace(_o125, _n125, 1)
+open(_p125, 'w', encoding='utf-8').write(_s125)
+
+_p125 = 'common/src/main/java/org/bakasu/bakasu/data/shell/KsuCli.kt'
+_s125 = open(_p125, encoding='utf-8').read()
+_o125 = r'''    fun runCmd(shell: Shell, cmd: String): String = shell.newJob()
+        .add(cmd)
+        .to(mutableListOf<String>(), null)
+        .exec().out
+        .joinToString("\n")
+
+    fun forceStopApp'''
+_n125 = r'''    fun runCmd(shell: Shell, cmd: String): String = shell.newJob()
+        .add(cmd)
+        .to(mutableListOf<String>(), null)
+        .exec().out
+        .joinToString("\n")
+
+    /** 在共享 root shell 上执行一条命令，返回 (退出码, 合并输出) */
+    fun runCmdResult(cmd: String): Pair<Int, String> {
+        val shell = getRootShell()
+        val out = ArrayList<String>()
+        val err = ArrayList<String>()
+        val r = shell.newJob().add(cmd).to(out, err).exec()
+        return r.code to (out + err).joinToString("\n").trim()
+    }
+
+    fun forceStopApp'''
+if _o125 not in _s125 or _s125.count(_o125) != 1:
+    sys.exit('v125 runCmdResult anchor miss')
+_s125 = _s125.replace(_o125, _n125, 1)
+open(_p125, 'w', encoding='utf-8').write(_s125)
+
+_p125 = 'common/src/main/java/org/bakasu/bakasu/data/shell/KsuCli.kt'
+_s125 = open(_p125, encoding='utf-8').read()
+_o125 = r'''    fun getMetaModuleImplement(): String {
+        val cmd = "if [ -f /data/adb/metamodule/module.prop ]; then " +
+            "sed -n 's/^name=//p' /data/adb/metamodule/module.prop | head -n 1; fi"
+        val name = runCatching { runCmd(getRootShell(), cmd) }
+            .getOrDefault("")
+            .lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() }
+            .orEmpty()
+        val result = name.ifBlank { "None" }
+        Log.i(TAG, "Meta module implement: $result")
+        return result
+    }
+
+    fun getZygiskImplement(): String {
+        val cmd = "n=''; for m in zygisksu rezygisk; do d=/data/adb/modules/\$m; " +
+            "if [ -e \"\$d/disable\" ] || [ -e \"\$d/remove\" ]; then continue; fi; " +
+            "if [ -f \"\$d/module.prop\" ]; then " +
+            "n=\$(sed -n 's/^name=//p' \"\$d/module.prop\" | head -n 1); " +
+            "if [ -n \"\$n\" ]; then break; fi; fi; done; echo \"\$n\""
+        val name = runCatching { runCmd(getRootShell(), cmd) }
+            .getOrDefault("")
+            .lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() }
+            .orEmpty()
+        val result = name.ifBlank { "None" }
+        Log.i(TAG, "Zygisk implement: $result")
+        return result
+    }'''
+_n125 = r'''    /** 一条 shell 命令同时取 Zygisk 实现名与元模块实现名（原来是两条独立命令） */
+    fun getImplementNames(): Pair<String, String> {
+        val cmd = "n=''; for m in zygisksu rezygisk; do d=/data/adb/modules/\$m; " +
+            "if [ -e \"\$d/disable\" ] || [ -e \"\$d/remove\" ]; then continue; fi; " +
+            "if [ -f \"\$d/module.prop\" ]; then " +
+            "n=\$(sed -n 's/^name=//p' \"\$d/module.prop\" | head -n 1); " +
+            "if [ -n \"\$n\" ]; then break; fi; fi; done; echo \"zyg=\$n\"; " +
+            "m=''; if [ -f /data/adb/metamodule/module.prop ]; then " +
+            "m=\$(sed -n 's/^name=//p' /data/adb/metamodule/module.prop | head -n 1); fi; " +
+            "echo \"meta=\$m\""
+        val out = runCatching { runCmd(getRootShell(), cmd) }.getOrDefault("")
+        var zygisk = "None"
+        var meta = "None"
+        for (raw in out.lines()) {
+            val line = raw.trim()
+            if (line.startsWith("zyg=")) {
+                val v = line.removePrefix("zyg=").trim()
+                if (v.isNotEmpty()) zygisk = v
+            } else if (line.startsWith("meta=")) {
+                val v = line.removePrefix("meta=").trim()
+                if (v.isNotEmpty()) meta = v
+            }
+        }
+        Log.i(TAG, "Zygisk implement: $zygisk")
+        Log.i(TAG, "Meta module implement: $meta")
+        return zygisk to meta
+    }'''
+if _o125 not in _s125 or _s125.count(_o125) != 1:
+    sys.exit('v125 implements anchor miss')
+_s125 = _s125.replace(_o125, _n125, 1)
+open(_p125, 'w', encoding='utf-8').write(_s125)
+
+_p125 = 'mobile/src/main/java/org/bakasu/bakasu/di/PlatformModules.kt'
+_s125 = open(_p125, encoding='utf-8').read()
+_o125 = r'''    single<KpmCounter> {
+        val cli = get<org.bakasu.bakasu.data.shell.KsuCliRepository>()
+        object : KpmCounter {'''
+_n125 = r'''    single<KpmCounter> {
+        val cli = get<org.bakasu.bakasu.data.shell.KsuCliRepository>()
+        KpmBridge.attachSharedShell { cmd -> cli.runCmdResult(cmd) }
+        object : KpmCounter {'''
+if _o125 not in _s125 or _s125.count(_o125) != 1:
+    sys.exit('v125 platformmodules anchor miss')
+_s125 = _s125.replace(_o125, _n125, 1)
+open(_p125, 'w', encoding='utf-8').write(_s125)
+
+_p125 = 'common/src/main/java/org/bakasu/bakasu/data/count/CountRepository.kt'
+_s125 = open(_p125, encoding='utf-8').read()
+_o125 = r'''data class CountState(
+    val superuserCount: Int = 0,
+    val moduleCount: Int = 0,
+    val kpmCount: Int = 0,
+)'''
+_n125 = r'''data class CountState(
+    val superuserCount: Int = 0,
+    val kpmCount: Int = 0,
+)'''
+if _o125 not in _s125 or _s125.count(_o125) != 1:
+    sys.exit('v125 countstate anchor miss')
+_s125 = _s125.replace(_o125, _n125, 1)
+open(_p125, 'w', encoding='utf-8').write(_s125)
+
+_p125 = 'common/src/main/java/org/bakasu/bakasu/ui/viewmodel/HomeViewModel.kt'
+_s125 = open(_p125, encoding='utf-8').read()
+_o125 = r'''        val moduleCount = if (moduleState.modules.isNotEmpty()) {
+            moduleState.modules.size
+        } else {
+            countState.moduleCount
+        }
+        val implementationSignature = moduleState.modules
+            .map { "${it.dirId}:${it.enabled}:${it.remove}" }
+            .sorted()
+            .joinToString(",") + ":" + moduleState.metaModuleStatus
+        if (moduleImplementSignature != implementationSignature) {
+            moduleImplementSignature = implementationSignature
+            cachedZygiskImplement = ksuCliRepository.getZygiskImplement()
+            cachedMetaModuleImplement = ksuCliRepository.getMetaModuleImplement()
+        }'''
+_n125 = r'''        val moduleCount = moduleState.modules.size
+        val implementationSignature = moduleState.modules
+            .map { "${it.dirId}:${it.enabled}:${it.remove}" }
+            .sorted()
+            .joinToString(",") + ":" + moduleState.metaModuleStatus
+        if (moduleImplementSignature != implementationSignature) {
+            moduleImplementSignature = implementationSignature
+            val implementations = ksuCliRepository.getImplementNames()
+            cachedZygiskImplement = implementations.first
+            cachedMetaModuleImplement = implementations.second
+        }'''
+if _o125 not in _s125 or _s125.count(_o125) != 1:
+    sys.exit('v125 homevm anchor miss')
+_s125 = _s125.replace(_o125, _n125, 1)
+open(_p125, 'w', encoding='utf-8').write(_s125)
+print('v125 perf+cleanup ok')
