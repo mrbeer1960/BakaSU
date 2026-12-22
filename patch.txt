@@ -4405,3 +4405,19 @@ if 'fun patchKernel' not in _em123:
     _em123 = _em123.replace(_old_tail123, _new_tail123, 1)
     open(_pem123, 'w', encoding='utf-8').write(_em123)
 print('v123 kpmembed patchKernel ok')
+
+# ===== v124. 修正 KpmPage 的 OptIn：PullToRefreshDefaults.LoadingIndicator 需要 ExperimentalMaterial3ExpressiveApi =====
+_pkp124 = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+_kp124 = open(_pkp124, encoding='utf-8').read()
+if 'ExperimentalMaterial3ExpressiveApi' not in _kp124:
+    _a124 = 'import androidx.compose.material3.ExperimentalMaterial3Api'
+    if _a124 not in _kp124:
+        sys.exit('v124 kmppage import anchor miss')
+    _kp124 = _kp124.replace(_a124, _a124 + '\nimport androidx.compose.material3.ExperimentalMaterial3ExpressiveApi', 1)
+    _old_opt124 = '@OptIn(ExperimentalMaterial3Api::class)\n@Composable\nfun KpmPage('
+    _new_opt124 = '@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)\n@Composable\nfun KpmPage('
+    if _old_opt124 not in _kp124:
+        sys.exit('v124 kmppage optin anchor miss')
+    _kp124 = _kp124.replace(_old_opt124, _new_opt124, 1)
+    open(_pkp124, 'w', encoding='utf-8').write(_kp124)
+print('v124 kmppage optin ok')
