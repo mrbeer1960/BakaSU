@@ -3870,3 +3870,154 @@ if 'executeSusfsStatusCommands' not in _sus119:
     _sus119 = _sus119.replace(_anchor_cmd119, _helper_sus119 + _anchor_cmd119, 1)
     open(_psus119, 'w', encoding='utf-8').write(_sus119)
 print('v119 susfs combined ok')
+
+# ===== v120. 接入新版 KPatch-Next：kpatch 直调 / kpm embedded / embedded 字段 / KPM 页当前页才加载 / 嵌入保留既有 extra =====
+_pkb120 = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmBridge.kt'
+_kb120 = open(_pkb120, encoding='utf-8').read()
+if 'KPATCH' not in _kb120:
+    _old_kb120a = '''    private const val KSUD = "/data/adb/ksud"
+    private const val EMBED_WORK = "/tmp/kpm-chk"'''
+    _new_kb120a = '''    private const val KPATCH = "/data/adb/ksu/bin/kpatch"
+    private const val EMBED_WORK = "/tmp/kpm-chk"'''
+    if _old_kb120a not in _kb120:
+        sys.exit('v120 kpmbridge const anchor miss')
+    _kb120 = _kb120.replace(_old_kb120a, _new_kb120a, 1)
+    _old_kb120b = '''    /** ksud kpm <args> → kpatch kpm <args>（root shell） */
+    private fun kpm(vararg args: String): Pair<Int, String> =
+        sh((listOf(KSUD, "kpm") + args).joinToString(" "))'''
+    _new_kb120b = '''    /** kpatch kpm <args>（root shell；直接调 kpatch，不再经 ksud 转发） */
+    private fun kpm(vararg args: String): Pair<Int, String> =
+        sh((listOf(KPATCH, "kpm") + args).joinToString(" "))'''
+    if _old_kb120b not in _kb120:
+        sys.exit('v120 kpmbridge kpm anchor miss')
+    _kb120 = _kb120.replace(_old_kb120b, _new_kb120b, 1)
+    _old_kb120c = '''            description = fields["description"].orEmpty(),
+            loaded = loaded.contains(name),
+        )'''
+    _new_kb120c = '''            description = fields["description"].orEmpty(),
+            loaded = loaded.contains(name),
+            embedded = fields["embedded"] == "1",
+        )'''
+    if _old_kb120c not in _kb120:
+        sys.exit('v120 kpmbridge parse anchor miss')
+    _kb120 = _kb120.replace(_old_kb120c, _new_kb120c, 1)
+    _old_kb120d = '''    fun installed(context: Context): List<KpmModule> {
+        val loaded = loadedNames(context)
+        val embedded = embeddedNames(context)
+        val names = (loaded + embedded).distinct().sorted()
+        return names.map { n -> parseInfo(context, n, loaded).copy(embedded = embedded.contains(n)) }
+    }'''
+    _new_kb120d = '''    fun installed(context: Context): List<KpmModule> {
+        ensureTools(context, listOf("kpatch"))
+        val loaded = loadedNames(context)
+        val embedded = embeddedNamesFromKernel()
+        val names = (loaded + embedded).distinct().sorted()
+        return names.map { n ->
+            val info = parseInfo(context, n, loaded)
+            info.copy(embedded = info.embedded || embedded.contains(n))
+        }
+    }
+
+    /** 内核 extra 表里的嵌入清单（新版 kpimg 的 kpm embedded 命令；旧内核不支持时返回空） */
+    private fun embeddedNamesFromKernel(): Set<String> {
+        val (rc, text) = kpm("embedded")
+        if (rc != 0) return emptySet()
+        return text.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }'''
+    if _old_kb120d not in _kb120:
+        sys.exit('v120 kpmbridge installed anchor miss')
+    _kb120 = _kb120.replace(_old_kb120d, _new_kb120d, 1)
+    open(_pkb120, 'w', encoding='utf-8').write(_kb120)
+print('v120 kpmbridge ok')
+
+_pkp120 = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+_kp120 = open(_pkp120, encoding='utf-8').read()
+if 'isCurrentPage' not in _kp120:
+    _a120 = 'import org.bakasu.bakasu.ui.component.rememberSearchAppBarScrollBehavior'
+    if _a120 not in _kp120:
+        sys.exit('v120 kmppage import anchor miss')
+    _kp120 = _kp120.replace(_a120, _a120 + '\nimport org.bakasu.bakasu.ui.util.LocalPagerPage\nimport org.bakasu.bakasu.ui.util.LocalSelectedPage', 1)
+    _old_kp120 = '''    LaunchedEffect(refresh) {
+        modules = withContext(Dispatchers.IO) { KpmBridge.installed(context) }
+    }'''
+    _new_kp120 = '''    val pagerPage = LocalPagerPage.current
+    val isCurrentPage = pagerPage == null || pagerPage == LocalSelectedPage.current
+    LaunchedEffect(refresh, isCurrentPage) {
+        if (isCurrentPage) {
+            modules = withContext(Dispatchers.IO) { KpmBridge.installed(context) }
+        }
+    }'''
+    if _old_kp120 not in _kp120:
+        sys.exit('v120 kmppage effect anchor miss')
+    _kp120 = _kp120.replace(_old_kp120, _new_kp120, 1)
+    open(_pkp120, 'w', encoding='utf-8').write(_kp120)
+print('v120 kmppage ok')
+
+_pem120 = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmEmbed.kt'
+_em120 = open(_pem120, encoding='utf-8').read()
+if 'existingKpmExtras' not in _em120:
+    _old_em_a = '''    private fun exists(path: String): Boolean = sh("[ -s '$path' ] && echo yes").second.contains("yes")'''
+    _new_em_a = '''    private fun exists(path: String): Boolean = sh("[ -s '$path' ] && echo yes").second.contains("yes")
+
+    /** 解析 kptools -l -i kernel 的 INI，取现有 KPM extra 的 (name, type)，重建时用 -E 保留 */
+    private fun existingKpmExtras(): List<Pair<String, String>> {
+        val extras = ArrayList<Pair<String, String>>()
+        var inExtras = false
+        var curType = ""
+        var curName = ""
+        fun flush() {
+            if (inExtras && curType == "kpm" && curName.isNotBlank()) extras.add(curName to curType)
+        }
+        for (raw in sh("cd $WORK && $KTOOLS -l -i kernel 2>&1").second.lines()) {
+            val line = raw.trim()
+            if (line.startsWith("[extras]")) {
+                inExtras = true
+                curType = ""
+                curName = ""
+                continue
+            }
+            if (line.startsWith("[")) {
+                if (line.startsWith("[extra ")) {
+                    flush()
+                    curType = ""
+                    curName = ""
+                } else {
+                    flush()
+                    inExtras = false
+                }
+                continue
+            }
+            if (!inExtras) continue
+            if (line.startsWith("type=")) curType = line.removePrefix("type=").trim()
+            if (line.startsWith("name=")) curName = line.removePrefix("name=").trim()
+        }
+        flush()
+        return extras
+    }'''
+    if _old_em_a not in _em120:
+        sys.exit('v120 kpmembed exists anchor miss')
+    _em120 = _em120.replace(_old_em_a, _new_em_a, 1)
+    _old_em_b = '''        r = sh("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG -M $kpm -T kpm -o kernel.new 2>&1")
+        step("打补丁 + 嵌入：code=${r.first}")'''
+    _new_em_b = '''        val existing = existingKpmExtras()
+        val newKpmName = KpmBridge.moduleName(kpm).orEmpty()
+        val keepArgs = existing.filter { it.first != newKpmName }.joinToString(" ") { "-E \\"${it.first}\\"" }
+        if (existing.isNotEmpty()) step("现有嵌入：" + existing.joinToString(", ") { it.first })
+        r = sh("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepArgs -M $kpm -T kpm -o kernel.new 2>&1")
+        step("打补丁 + 嵌入：code=${r.first}")'''
+    if _old_em_b not in _em120:
+        sys.exit('v120 kpmembed single anchor miss')
+    _em120 = _em120.replace(_old_em_b, _new_em_b, 1)
+    _old_em_c = '''        r = sh("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $extraArgs -o kernel.new 2>&1")
+        step("打补丁 + 嵌入：code=${r.first}")'''
+    _new_em_c = '''        val existingMulti = existingKpmExtras()
+        val newNames = (0 until index).mapNotNull { i -> KpmBridge.moduleName("$WORK/m$i.kpm") }.toSet()
+        val keepMulti = existingMulti.filter { it.first !in newNames }.joinToString(" ") { "-E \\"${it.first}\\"" }
+        if (existingMulti.isNotEmpty()) step("现有嵌入：" + existingMulti.joinToString(", ") { it.first })
+        r = sh("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepMulti $extraArgs -o kernel.new 2>&1")
+        step("打补丁 + 嵌入：code=${r.first}")'''
+    if _old_em_c not in _em120:
+        sys.exit('v120 kpmembed multi anchor miss')
+    _em120 = _em120.replace(_old_em_c, _new_em_c, 1)
+    open(_pem120, 'w', encoding='utf-8').write(_em120)
+print('v120 kpmembed ok')
