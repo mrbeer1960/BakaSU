@@ -3561,3 +3561,130 @@ _n = '<string name="home_short_info">%1$d superusers  %2$d kernel modules  %3$d 
 if _o in _sd117:
     open(_pdef117, 'w', encoding='utf-8').write(_sd117.replace(_o, _n, 1))
 print('v117 default string ok')
+
+# ===== v118. 35348：主页文案分隔符改回「逗号+空格」；安装环境改为按需加载（去启动预取）+ 并发查询 =====
+_pzh118 = 'common/src/main/res/values-zh-rCN/strings.xml'
+_sz118 = open(_pzh118, encoding='utf-8').read()
+_o = '<string name="home_short_info">%1$d 个超级用户  %2$d 个内核模块  %3$d 个系统模块</string>'
+_n = '<string name="home_short_info">%1$d 个超级用户, %2$d 个内核模块, %3$d 个系统模块</string>'
+if _o in _sz118:
+    open(_pzh118, 'w', encoding='utf-8').write(_sz118.replace(_o, _n, 1))
+print('v118 zh-rCN comma ok')
+
+_pzhk118 = 'common/src/main/res/values-zh-rHK/strings.xml'
+_sk118 = open(_pzhk118, encoding='utf-8').read()
+_o = '<string name="home_short_info">%1$d 個超級使用者  %2$d 個核心模組  %3$d 個系統模組</string>'
+_n = '<string name="home_short_info">%1$d 個超級使用者, %2$d 個核心模組, %3$d 個系統模組</string>'
+if _o in _sk118:
+    open(_pzhk118, 'w', encoding='utf-8').write(_sk118.replace(_o, _n, 1))
+print('v118 zh-rHK comma ok')
+
+_pzht118 = 'common/src/main/res/values-zh-rTW/strings.xml'
+_st118 = open(_pzht118, encoding='utf-8').read()
+_o = '<string name="home_short_info">%1$d 個超級使用者  %2$d 個核心模組  %3$d 個系統模組</string>'
+_n = '<string name="home_short_info">%1$d 個超級使用者, %2$d 個核心模組, %3$d 個系統模組</string>'
+if _o in _st118:
+    open(_pzht118, 'w', encoding='utf-8').write(_st118.replace(_o, _n, 1))
+print('v118 zh-rTW comma ok')
+
+_pdef118 = 'common/src/main/res/values/strings.xml'
+_sd118 = open(_pdef118, encoding='utf-8').read()
+_o = '<string name="home_short_info">%1$d superusers  %2$d kernel modules  %3$d system modules</string>'
+_n = '<string name="home_short_info">%1$d superusers, %2$d kernel modules, %3$d system modules</string>'
+if _o in _sd118:
+    open(_pdef118, 'w', encoding='utf-8').write(_sd118.replace(_o, _n, 1))
+print('v118 default comma ok')
+
+_pair118 = 'common/src/main/java/org/bakasu/bakasu/data/startup/ApplicationInitializationRepository.kt'
+_ai118 = open(_pair118, encoding='utf-8').read()
+if 'getInstallEnvironment()' in _ai118:
+    _old_ai118 = '''        Os.setenv("TMPDIR", application.cacheDir.absolutePath, true)
+        applicationScope.launch {
+            runCatching { flashRepository.getInstallEnvironment() }.onFailure {
+                if (it is CancellationException) throw it
+                Log.w("ApplicationInit", "Failed to preload install environment", it)
+            }
+        }
+    }'''
+    _new_ai118 = '''        Os.setenv("TMPDIR", application.cacheDir.absolutePath, true)
+    }'''
+    if _old_ai118 not in _ai118:
+        sys.exit('v118 app init anchor miss')
+    _ai118 = _ai118.replace(_old_ai118, _new_ai118, 1)
+    open(_pair118, 'w', encoding='utf-8').write(_ai118)
+print('v118 install env prefetch removed')
+
+_pfr118 = 'common/src/main/java/org/bakasu/bakasu/data/flash/FlashRepository.kt'
+_fr118 = open(_pfr118, encoding='utf-8').read()
+if 'val ab = abDevice.await()' not in _fr118:
+    if 'import kotlinx.coroutines.CoroutineScope' not in _fr118:
+        sys.exit('v118 flash repo import anchor miss')
+    _fr118 = _fr118.replace('import kotlinx.coroutines.CoroutineScope',
+                            'import kotlinx.coroutines.CoroutineScope\nimport kotlinx.coroutines.async\nimport kotlinx.coroutines.coroutineScope', 1)
+    _old_fr118 = '''            withContext(Dispatchers.IO) {
+                val abDevice = runCatching { ksuCliRepository.isAbDevice() }.getOrDefault(false)
+                InstallEnvironment(
+                    rootAvailable = runCatching { ksuCliRepository.rootAvailable() }.getOrDefault(
+                        false,
+                    ),
+                    isGki = runCatching { getKernelVersion().isGKI() }.getOrDefault(false),
+                    isAbDevice = abDevice,
+                    currentKmi = runCatching { ksuCliRepository.getCurrentKmi() }.getOrDefault(""),
+                    defaultPartition = runCatching { ksuCliRepository.getDefaultPartition() }.getOrDefault(
+                        "boot",
+                    ),
+                    availablePartitions = runCatching { ksuCliRepository.getAvailablePartitions() }.getOrDefault(
+                        emptyList(),
+                    ),
+                    activeSlotSuffix = runCatching { ksuCliRepository.getSlotSuffix(false) }.getOrDefault(
+                        "",
+                    ),
+                    inactiveSlotSuffix = if (abDevice) {
+                        runCatching { ksuCliRepository.getSlotSuffix(true) }.getOrDefault("")
+                    } else {
+                        ""
+                    },
+                    supportedKmis = runCatching { ksuCliRepository.getSupportedKmis() }.getOrDefault(
+                        emptyList(),
+                    ),
+                )
+            }.also { mutableInstallEnvironment.value = it }'''
+    _new_fr118 = '''            withContext(Dispatchers.IO) {
+                coroutineScope {
+                    val root = async { runCatching { ksuCliRepository.rootAvailable() }.getOrDefault(false) }
+                    val isGki = async { runCatching { getKernelVersion().isGKI() }.getOrDefault(false) }
+                    val abDevice = async { runCatching { ksuCliRepository.isAbDevice() }.getOrDefault(false) }
+                    val currentKmi = async { runCatching { ksuCliRepository.getCurrentKmi() }.getOrDefault("") }
+                    val defaultPartition = async {
+                        runCatching { ksuCliRepository.getDefaultPartition() }.getOrDefault("boot")
+                    }
+                    val availablePartitions = async {
+                        runCatching { ksuCliRepository.getAvailablePartitions() }.getOrDefault(emptyList<String>())
+                    }
+                    val activeSlot = async { runCatching { ksuCliRepository.getSlotSuffix(false) }.getOrDefault("") }
+                    val supportedKmis = async {
+                        runCatching { ksuCliRepository.getSupportedKmis() }.getOrDefault(emptyList<String>())
+                    }
+                    val ab = abDevice.await()
+                    InstallEnvironment(
+                        rootAvailable = root.await(),
+                        isGki = isGki.await(),
+                        isAbDevice = ab,
+                        currentKmi = currentKmi.await(),
+                        defaultPartition = defaultPartition.await(),
+                        availablePartitions = availablePartitions.await(),
+                        activeSlotSuffix = activeSlot.await(),
+                        inactiveSlotSuffix = if (ab) {
+                            runCatching { ksuCliRepository.getSlotSuffix(true) }.getOrDefault("")
+                        } else {
+                            ""
+                        },
+                        supportedKmis = supportedKmis.await(),
+                    )
+                }
+            }.also { mutableInstallEnvironment.value = it }'''
+    if _old_fr118 not in _fr118:
+        sys.exit('v118 flash repo anchor miss')
+    _fr118 = _fr118.replace(_old_fr118, _new_fr118, 1)
+    open(_pfr118, 'w', encoding='utf-8').write(_fr118)
+print('v118 install env parallel ok')
