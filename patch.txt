@@ -4159,3 +4159,249 @@ if _old_helper122 in _mo122:
     _mo122 = _mo122.replace(_old_helper122, '', 1)
 open(_pmo122, 'w', encoding='utf-8').write(_mo122)
 print('v122 platform kpm counter reverted ok')
+
+# ===== v123. 35350：KPM 页扳手（修补内核，空心 Build 图标）+ 下拉刷新；新增 KpmEmbed.patchKernel =====
+_pkp123 = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+_kp123 = open(_pkp123, encoding='utf-8').read()
+if 'showPatchConfirm' not in _kp123:
+    _kp123 = _kp123.replace('import androidx.compose.material.icons.filled.Refresh',
+                            'import androidx.compose.material.icons.outlined.Build', 1)
+    _anchor_i123 = 'import androidx.compose.material3.TopAppBarDefaults'
+    if _anchor_i123 not in _kp123:
+        sys.exit('v123 kmppage import anchor miss')
+    _kp123 = _kp123.replace(_anchor_i123, _anchor_i123 +
+        '\nimport androidx.compose.material3.pulltorefresh.PullToRefreshBox' +
+        '\nimport androidx.compose.material3.pulltorefresh.PullToRefreshDefaults' +
+        '\nimport androidx.compose.material3.pulltorefresh.rememberPullToRefreshState', 1)
+    _old_state123 = '    var refresh by remember { mutableStateOf(0) }'
+    if _old_state123 not in _kp123:
+        sys.exit('v123 kmppage state anchor miss')
+    _kp123 = _kp123.replace(_old_state123, _old_state123 +
+        '\n    var refreshing by remember { mutableStateOf(false) }' +
+        '\n    var showPatchConfirm by remember { mutableStateOf(false) }' +
+        '\n    val pullRefreshState = rememberPullToRefreshState()', 1)
+    _old_icon123 = '''                        IconButton(onClick = { refresh++ }) {
+                            Icon(Icons.Filled.Refresh, "刷新")
+                        }'''
+    _new_icon123 = '''                        IconButton(onClick = { showPatchConfirm = true }) {
+                            Icon(Icons.Outlined.Build, "修补内核")
+                        }'''
+    if _old_icon123 not in _kp123:
+        sys.exit('v123 kmppage icon anchor miss')
+    _kp123 = _kp123.replace(_old_icon123, _new_icon123, 1)
+    _anchor_pick123 = '''    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->'''
+    if _anchor_pick123 not in _kp123:
+        sys.exit('v123 kmppage picker anchor miss')
+    _fn123 = '''    fun doPatchKernel() {
+        scope.launch {
+            busy = true
+            val r = withContext(Dispatchers.IO) {
+                try {
+                    KpmEmbed.patchKernel(context)
+                } catch (t: Throwable) {
+                    "失败: ${t.message}"
+                }
+            }
+            busy = false
+            refresh++
+            report(r, "修补内核完成，重启后生效")
+        }
+    }
+
+'''
+    _kp123 = _kp123.replace(_anchor_pick123, _fn123 + _anchor_pick123, 1)
+    _old_open123 = '''    ) { inner ->
+        Column(Modifier.fillMaxSize().padding(inner)) {
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+            if (shown.isEmpty()) {
+                Box(
+                    Modifier.fillMaxSize().padding(bottom = bottomPadding + 48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            Icons.Filled.Code, null,
+                            Modifier.size(96.dp).padding(bottom = 16.dp),
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                        )
+                        Text(
+                            "暂无已安装的内核模块",
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    items(shown) { module ->'''
+    _new_open123 = '''    ) { inner ->
+        Column(Modifier.fillMaxSize().padding(inner)) {
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+            PullToRefreshBox(
+                state = pullRefreshState,
+                isRefreshing = refreshing,
+                onRefresh = {
+                    scope.launch {
+                        refreshing = true
+                        try {
+                            modules = withContext(Dispatchers.IO) { KpmBridge.installed(context) }
+                        } finally {
+                            refreshing = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+                indicator = {
+                    PullToRefreshDefaults.LoadingIndicator(
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        state = pullRefreshState,
+                        isRefreshing = refreshing,
+                    )
+                },
+            ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (shown.isEmpty()) {
+                        item {
+                            Box(
+                                Modifier.fillParentMaxSize().padding(bottom = bottomPadding + 48.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(
+                                        Icons.Filled.Code, null,
+                                        Modifier.size(96.dp).padding(bottom = 16.dp),
+                                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                                    )
+                                    Text(
+                                        "暂无已安装的内核模块",
+                                        textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    items(shown) { module ->'''
+    if _old_open123 not in _kp123:
+        sys.exit('v123 kmppage content anchor miss')
+    _kp123 = _kp123.replace(_old_open123, _new_open123, 1)
+    _old_dialog123 = '''    }
+
+    if (showModeDialog) {'''
+    _new_dialog123 = '''    }
+
+    if (showPatchConfirm) {
+        AlertDialog(
+            onDismissRequest = { showPatchConfirm = false },
+            title = {
+                Text("修补内核", style = MaterialTheme.typography.headlineSmall)
+            },
+            text = {
+                Text(
+                    "用管理器自带的新版 KPatch-Next 重新修补 boot 内核（保留已嵌入的内核模块），完成后需要重启才生效。开始修补吗？",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showPatchConfirm = false
+                    doPatchKernel()
+                }) { Text("开始修补") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPatchConfirm = false }) { Text("取消") }
+            },
+            shape = MaterialTheme.shapes.extraLarge,
+        )
+    }
+
+    if (showModeDialog) {'''
+    if _old_dialog123 not in _kp123:
+        sys.exit('v123 kmppage dialog anchor miss')
+    _kp123 = _kp123.replace(_old_dialog123, _new_dialog123, 1)
+    open(_pkp123, 'w', encoding='utf-8').write(_kp123)
+print('v123 kmppage ok')
+
+_pem123 = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmEmbed.kt'
+_em123 = open(_pem123, encoding='utf-8').read()
+if 'fun patchKernel' not in _em123:
+    _old_tail123 = '''        step("完成，重启后生效")
+        return log.toString()
+    }
+}'''
+    _new_tail123 = '''        step("完成，重启后生效")
+        return log.toString()
+    }
+
+    /** 只修补内核（更新 KPatch-Next/kpimg），保留已有嵌入的 KPM，不新增/不删除 */
+    fun patchKernel(context: Context, onStep: (String) -> Unit = {}): String {
+        val log = StringBuilder()
+        fun step(msg: String) {
+            log.append(msg).append('\\n')
+            onStep(msg)
+        }
+
+        KpmBridge.ensureTools(context, listOf("kptools", "kpimg", "magiskboot"))?.let { return it }
+
+        val slot = sh("getprop ro.boot.slot_suffix").second.trim().ifBlank { "_a" }
+        val dev = "/dev/block/by-name/boot$slot"
+        step("目标分区：$dev")
+
+        sh("rm -rf $WORK && mkdir -p $WORK")
+
+        var code = sh("dd if=$dev of=$WORK/boot.img bs=1048576 2>&1").first
+        step("读取 boot：code=$code")
+        if (code != 0 || !exists("$WORK/boot.img")) return log.toString() + "失败：读取 boot"
+
+        var r = sh("cd $WORK && $MAGISKBOOT unpack boot.img 2>&1")
+        step("解包：code=${r.first}")
+        if (r.first != 0 || !exists("$WORK/kernel")) {
+            return log.toString() + "失败：解包：${r.second.take(400)}"
+        }
+
+        val existing = existingKpmExtras()
+        val keepArgs = existing.joinToString(" ") { "-E \\"${it.first}\\"" }
+        if (existing.isNotEmpty()) step("保留现有嵌入：" + existing.joinToString(", ") { it.first })
+
+        r = sh("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepArgs -o kernel.new 2>&1")
+        step("打补丁：code=${r.first}")
+        if (r.first != 0 || !exists("$WORK/kernel.new")) {
+            return log.toString() + "失败：打补丁：${r.second.takeLast(600)}"
+        }
+
+        sh("cd $WORK && mv -f kernel.new kernel && rm -f new-boot.img")
+        r = sh("cd $WORK && $MAGISKBOOT repack boot.img new-boot.img 2>&1")
+        step("重打包：code=${r.first}")
+        if (r.first != 0 || !exists("$WORK/new-boot.img")) {
+            return log.toString() + "失败：重打包：${r.second.take(400)}"
+        }
+
+        code = sh("dd if=$WORK/new-boot.img of=$dev bs=1048576 2>&1").first
+        step("写入分区：code=$code")
+        if (code != 0) return log.toString() + "失败：写入分区"
+
+        sh("sync")
+        sh("rm -rf $WORK")
+        step("完成，重启后生效")
+        return log.toString()
+    }
+}'''
+    if _old_tail123 not in _em123:
+        sys.exit('v123 kpmembed tail anchor miss')
+    _em123 = _em123.replace(_old_tail123, _new_tail123, 1)
+    open(_pem123, 'w', encoding='utf-8').write(_em123)
+print('v123 kpmembed patchKernel ok')
