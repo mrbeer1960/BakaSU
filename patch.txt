@@ -3688,3 +3688,185 @@ if 'val ab = abDevice.await()' not in _fr118:
     _fr118 = _fr118.replace(_old_fr118, _new_fr118, 1)
     open(_pfr118, 'w', encoding='utf-8').write(_fr118)
 print('v118 install env parallel ok')
+
+# ===== v119. 35348 纯收益：zygisk/meta 实现名改共享 shell 一条命令、KPM 计数走共享 shell、susfs 状态三合一 =====
+_pkc119 = 'common/src/main/java/org/bakasu/bakasu/data/shell/KsuCli.kt'
+_c119 = open(_pkc119, encoding='utf-8').read()
+if 'kpmCount()' not in _c119:
+    _anchor127 = '    fun getModuleCount(): Int {'
+    if _anchor127 not in _c119:
+        sys.exit('v119 kucli module-count anchor miss')
+    _helper119 = r'''    fun kpmCount(): Int {
+        val out = runCatching {
+            runCmd(getRootShell(), "${getKsuDaemonPath()} kpm num").trim()
+        }.getOrDefault("")
+        return out.toIntOrNull() ?: 0
+    }
+
+'''
+    _c119 = _c119.replace(_anchor127, _helper119 + _anchor127, 1)
+    open(_pkc119, 'w', encoding='utf-8').write(_c119)
+if 'runCmd(getRootShell(), cmd)' not in _c119:
+    _old_impl119 = r'''    fun getMetaModuleImplement(): String {
+        try {
+            val metaModuleProp = SuFile.open("/data/adb/metamodule/module.prop")
+            if (!metaModuleProp.isFile) {
+                Log.i(TAG, "Meta module implement: None")
+                return "None"
+            }
+
+            val prop = Properties()
+            metaModuleProp.newInputStream().use { prop.load(it) }
+
+            val name = prop.getProperty("name") ?: "None"
+            Log.i(TAG, "Meta module implement: $name")
+            return name
+        } catch (_: Throwable) {
+            Log.i(TAG, "Meta module implement: None")
+            return "None"
+        }
+    }
+
+    fun getZygiskImplement(): String {
+        val zygiskModuleIds = listOf(
+            "zygisksu",
+            "rezygisk",
+        )
+
+        for (moduleId in zygiskModuleIds) {
+            val modulePath = "/data/adb/modules/$moduleId"
+            val name = try {
+                if (SuFile.open("$modulePath/disable").isFile || SuFile.open("$modulePath/remove").isFile) continue
+                val propFile = SuFile.open("$modulePath/module.prop")
+                if (!propFile.isFile) continue
+
+                val properties = Properties()
+                propFile.newInputStream().use { properties.load(it) }
+                properties.getProperty("name")?.takeIf { it.isNotBlank() } ?: continue
+            } catch (e: IOException) {
+                Log.w(TAG, "Failed to read module.prop for $moduleId", e)
+                continue
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "Invalid module.prop for $moduleId", e)
+                continue
+            }
+
+            Log.i(TAG, "Zygisk implement: $name")
+            return name
+        }
+
+        Log.i(TAG, "Zygisk implement: None")
+        return "None"
+    }'''
+    _new_impl119 = r'''    fun getMetaModuleImplement(): String {
+        val cmd = "if [ -f /data/adb/metamodule/module.prop ]; then " +
+            "sed -n 's/^name=//p' /data/adb/metamodule/module.prop | head -n 1; fi"
+        val name = runCatching { runCmd(getRootShell(), cmd) }
+            .getOrDefault("")
+            .lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() }
+            .orEmpty()
+        val result = name.ifBlank { "None" }
+        Log.i(TAG, "Meta module implement: $result")
+        return result
+    }
+
+    fun getZygiskImplement(): String {
+        val cmd = "n=''; for m in zygisksu rezygisk; do d=/data/adb/modules/\$m; " +
+            "if [ -e \"\$d/disable\" ] || [ -e \"\$d/remove\" ]; then continue; fi; " +
+            "if [ -f \"\$d/module.prop\" ]; then " +
+            "n=\$(sed -n 's/^name=//p' \"\$d/module.prop\" | head -n 1); " +
+            "if [ -n \"\$n\" ]; then break; fi; fi; done; echo \"\$n\""
+        val name = runCatching { runCmd(getRootShell(), cmd) }
+            .getOrDefault("")
+            .lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.isNotEmpty() }
+            .orEmpty()
+        val result = name.ifBlank { "None" }
+        Log.i(TAG, "Zygisk implement: $result")
+        return result
+    }'''
+    if _old_impl119 not in _c119:
+        sys.exit('v119 kucli implement anchor miss')
+    _c119 = _c119.replace(_old_impl119, _new_impl119, 1)
+    open(_pkc119, 'w', encoding='utf-8').write(_c119)
+print('v119 kucli impl shell ok')
+
+_pmo119 = 'mobile/src/main/java/org/bakasu/bakasu/di/PlatformModules.kt'
+_mo119 = open(_pmo119, encoding='utf-8').read()
+if 'KpmBridge.nums()' in _mo119:
+    _old_mo119 = r'''    single<KpmCounter> {
+        object : KpmCounter {
+            override suspend fun count(): Int = withContext(Dispatchers.IO) { KpmBridge.nums() }
+        }
+    }'''
+    _new_mo119 = r'''    single<KpmCounter> {
+        val cli = get<org.bakasu.bakasu.data.shell.KsuCliRepository>()
+        object : KpmCounter {
+            override suspend fun count(): Int = withContext(Dispatchers.IO) { cli.kpmCount() }
+        }
+    }'''
+    if _old_mo119 not in _mo119:
+        sys.exit('v119 platform kpm anchor miss')
+    _mo119 = _mo119.replace(_old_mo119, _new_mo119, 1)
+    open(_pmo119, 'w', encoding='utf-8').write(_mo119)
+print('v119 platform kpm shared shell ok')
+
+_psus119 = 'common/src/main/java/org/bakasu/bakasu/data/susfs/SuSFSConfigHelper.kt'
+_sus119 = open(_psus119, encoding='utf-8').read()
+if 'executeSusfsStatusCommands' not in _sus119:
+    _old_lsi119 = r'''            val statusInfo = withContext(Dispatchers.IO) {
+                val version = executeSusfsCommand("show version")
+                val enabledFeatures = executeSusfsCommand("show enabled_features")
+                val variant = executeSusfsCommand("show variant")
+
+                SuSFSStatusInfo('''
+    _new_lsi119 = r'''            val statusInfo = withContext(Dispatchers.IO) {
+                val (version, enabledFeatures, variant) = executeSusfsStatusCommands()
+
+                SuSFSStatusInfo('''
+    if _old_lsi119 not in _sus119:
+        sys.exit('v119 susfs loadStatus anchor miss')
+    _sus119 = _sus119.replace(_old_lsi119, _new_lsi119, 1)
+    _anchor_cmd119 = '    private suspend fun executeSusfsCommand(command: String): CommandResult = withContext(Dispatchers.IO) {'
+    if _anchor_cmd119 not in _sus119:
+        sys.exit('v119 susfs cmd anchor miss')
+    _helper_sus119 = r'''    private suspend fun executeSusfsStatusCommands(): Triple<CommandResult, CommandResult, CommandResult> =
+        withContext(Dispatchers.IO) {
+            try {
+                val stdout = ArrayList<String>()
+                val stderr = ArrayList<String>()
+                val ksud = shellQuote(ksuCliRepository.getKsuDaemonPath())
+                val result = ksuCliRepository.getRootShell()
+                    .newJob()
+                    .add(
+                        "echo __KSU_SUSFS_A__; $ksud susfs show version; " +
+                            "echo __KSU_SUSFS_B__; $ksud susfs show enabled_features; " +
+                            "echo __KSU_SUSFS_C__; $ksud susfs show variant",
+                    )
+                    .to(stdout, stderr)
+                    .exec()
+                val text = stdout.joinToString("\n")
+                val errText = stderr.joinToString("\n").trim()
+                fun section(start: String, end: String?): String {
+                    val after = text.substringAfter(start, "")
+                    return (if (end != null) after.substringBefore(end) else after).trim()
+                }
+                Triple(
+                    CommandResult(result.isSuccess, section("__KSU_SUSFS_A__", "__KSU_SUSFS_B__"), errText),
+                    CommandResult(result.isSuccess, section("__KSU_SUSFS_B__", "__KSU_SUSFS_C__"), errText),
+                    CommandResult(result.isSuccess, section("__KSU_SUSFS_C__", null), errText),
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to execute ksud susfs status commands", e)
+                val fail = CommandResult(false, "", e.message.orEmpty())
+                Triple(fail, fail, fail)
+            }
+        }
+
+'''
+    _sus119 = _sus119.replace(_anchor_cmd119, _helper_sus119 + _anchor_cmd119, 1)
+    open(_psus119, 'w', encoding='utf-8').write(_sus119)
+print('v119 susfs combined ok')
