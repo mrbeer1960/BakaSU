@@ -4021,3 +4021,77 @@ if 'existingKpmExtras' not in _em120:
     _em120 = _em120.replace(_old_em_c, _new_em_c, 1)
     open(_pem120, 'w', encoding='utf-8').write(_em120)
 print('v120 kpmembed ok')
+
+# ===== v121. 首页 KPM 计数：冷启动提前释放 kpatch asset 到 /data/adb/ksu/bin，kpm num 直调 kpatch（缺则回退 ksud）=====
+_pkc121 = 'common/src/main/java/org/bakasu/bakasu/data/shell/KsuCli.kt'
+_c121 = open(_pkc121, encoding='utf-8').read()
+if "if [ -x '/data/adb/ksu/bin/kpatch' ]" not in _c121:
+    _old_kc121 = '''    fun kpmCount(): Int {
+        val out = runCatching {
+            runCmd(getRootShell(), "${getKsuDaemonPath()} kpm num").trim()
+        }.getOrDefault("")
+        return out.toIntOrNull() ?: 0
+    }'''
+    _new_kc121 = '''    fun kpmCount(): Int {
+        val cmd = "if [ -x '/data/adb/ksu/bin/kpatch' ]; then '/data/adb/ksu/bin/kpatch' kpm num; " +
+            "else '${getKsuDaemonPath()}' kpm num; fi"
+        val out = runCatching {
+            runCmd(getRootShell(), cmd).trim()
+        }.getOrDefault("")
+        return out.toIntOrNull() ?: 0
+    }'''
+    if _old_kc121 not in _c121:
+        sys.exit('v121 kucli kpmCount anchor miss')
+    _c121 = _c121.replace(_old_kc121, _new_kc121, 1)
+    open(_pkc121, 'w', encoding='utf-8').write(_c121)
+print('v121 kucli kpmCount direct kpatch ok')
+
+_pmo121 = 'mobile/src/main/java/org/bakasu/bakasu/di/PlatformModules.kt'
+_mo121 = open(_pmo121, encoding='utf-8').read()
+if 'releaseKpatchAsset' not in _mo121:
+    _a121 = 'import org.bakasu.bakasu.data.settings.CardAppearanceSettings'
+    if _a121 not in _mo121:
+        sys.exit('v121 platform import anchor miss')
+    _mo121 = _mo121.replace(_a121, 'import org.koin.android.ext.koin.androidContext\n' + _a121, 1)
+    _old_mo121 = '''    single<KpmCounter> {
+        val cli = get<org.bakasu.bakasu.data.shell.KsuCliRepository>()
+        object : KpmCounter {
+            override suspend fun count(): Int = withContext(Dispatchers.IO) { cli.kpmCount() }
+        }
+    }'''
+    _new_mo121 = '''    single<KpmCounter> {
+        val cli = get<org.bakasu.bakasu.data.shell.KsuCliRepository>()
+        val context = androidContext()
+        object : KpmCounter {
+            @Volatile
+            private var kpatchReleased = false
+            override suspend fun count(): Int = withContext(Dispatchers.IO) {
+                if (!kpatchReleased) {
+                    kpatchReleased = true
+                    runCatching { releaseKpatchAsset(context, cli) }
+                }
+                cli.kpmCount()
+            }
+        }
+    }'''
+    if _old_mo121 not in _mo121:
+        sys.exit('v121 platform kpmcounter anchor miss')
+    _mo121 = _mo121.replace(_old_mo121, _new_mo121, 1)
+    _anchor121 = 'val platformModules = listOf(platformCoreModule, platformRepositoryModule, platformViewModelModule)'
+    if _anchor121 not in _mo121:
+        sys.exit('v121 platform modules list anchor miss')
+    _helper121 = '''private fun releaseKpatchAsset(context: android.content.Context, cli: org.bakasu.bakasu.data.shell.KsuCliRepository) {
+    val tmp = java.io.File(context.cacheDir, "kpatch-release.tmp")
+    context.assets.open("kpm/kpatch").use { input ->
+        tmp.outputStream().use { out -> input.copyTo(out) }
+    }
+    val cmd = "mkdir -p /data/adb/ksu/bin && cp -f '${tmp.absolutePath}' '/data/adb/ksu/bin/kpatch' " +
+        "&& chmod 755 '/data/adb/ksu/bin/kpatch'"
+    cli.runCmd(cli.getRootShell(), cmd)
+    tmp.delete()
+}
+
+'''
+    _mo121 = _mo121.replace(_anchor121, _helper121 + _anchor121, 1)
+    open(_pmo121, 'w', encoding='utf-8').write(_mo121)
+print('v121 platform kpatch preload ok')
