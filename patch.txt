@@ -12745,3 +12745,996 @@ fun BakaSUInstallFilePicker(
 }
 ''')
 print('v134 no sort + app icon badges ok')
+
+
+# ===== v135. 应用图标范围扩大：任意包名/包名-后缀文件夹 + /data/app 随机目录经 pm list packages -f 反查包名，异步缓存叠加 =====
+_p = 'mobile/src/main/java/org/bakasu/bakasu/ui/filepicker/BakaSUInstallFilePicker.kt'
+open(_p, 'w', encoding='utf-8').write(r'''package org.bakasu.bakasu.ui.filepicker
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Environment
+import android.text.format.Formatter
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import androidx.core.graphics.drawable.toBitmap
+import android.util.LruCache
+import com.topjohnwu.superuser.Shell
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+private val PickerBlue = Color(0xFF2F7CF6)
+private val PickerBlueSoft = Color(0xFFE9F1FF)
+private val PickerBackground = Color(0xFFF7F8FC)
+private val PickerSurface = Color(0xFFFFFFFF)
+private val PickerOnSurface = Color(0xFF171B26)
+private val PickerSecondary = Color(0xFF8B93A7)
+private val PickerLine = Color(0xFFE9ECF3)
+private val PickerGreen = Color(0xFF2E9E63)
+private val PickerImage = Color(0xFF7C8799)
+private val PickerCheckBorder = Color(0xFFBFC5D2)
+
+enum class PickerMode(val extension: String, val title: String, val storageKey: String) {
+    MODULE("zip", "选择系统模块", "module"),
+    KPM("kpm", "选择内核模块", "kpm"),
+    IMG("img", "选择镜像", "img"),
+    AK3("zip", "选择内核", "ak3"),
+}
+
+private data class PickerEntry(
+    val name: String,
+    val path: String,
+    val isDir: Boolean,
+    val size: Long,
+    val modified: Long,
+    val itemCount: Int = -1,
+)
+
+private data class PickerBookmark(val note: String, val path: String)
+
+private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+private fun defaultRoot(): String = Environment.getExternalStorageDirectory().absolutePath
+
+private fun prefs(context: Context) = context.getSharedPreferences("bakasu_file_picker", Context.MODE_PRIVATE)
+
+private fun loadBookmarks(context: Context): MutableList<PickerBookmark> {
+    val raw = prefs(context).getString("bookmarks", null)
+    if (!raw.isNullOrBlank()) {
+        try {
+            val arr = JSONArray(raw)
+            val list = ArrayList<PickerBookmark>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val path = obj.optString("path")
+                if (path.isNotBlank()) list.add(PickerBookmark(obj.optString("note"), path))
+            }
+            if (list.isNotEmpty()) return list
+        } catch (_: Throwable) {
+        }
+    }
+    val root = defaultRoot()
+    return mutableListOf(
+        PickerBookmark("内部存储", root),
+        PickerBookmark("Download", "$root/Download"),
+    )
+}
+
+private fun saveBookmarks(context: Context, bookmarks: List<PickerBookmark>) {
+    val arr = JSONArray()
+    for (b in bookmarks) {
+        arr.put(JSONObject().put("note", b.note).put("path", b.path))
+    }
+    prefs(context).edit().putString("bookmarks", arr.toString()).apply()
+}
+
+private fun lastPath(context: Context, mode: PickerMode): String {
+    val saved = prefs(context).getString("last_${mode.storageKey}", null)
+    if (!saved.isNullOrBlank()) return saved
+    val download = "${defaultRoot()}/Download"
+    return if (File(download).exists()) download else defaultRoot()
+}
+
+private fun saveLastPath(context: Context, mode: PickerMode, path: String) {
+    prefs(context).edit().putString("last_${mode.storageKey}", path).apply()
+}
+
+private val dirCache = java.util.concurrent.ConcurrentHashMap<String, List<PickerEntry>>()
+
+private fun cacheKey(mode: PickerMode, path: String): String = mode.extension + "|" + path
+
+private fun listDirectory(path: String, extension: String): List<PickerEntry> {
+    val q = shellQuote(path)
+    val cmd = "D=$q; if [ ! -d \"\$D\" ]; then exit 0; fi; " +
+        "stat -c '%F|%s|%Y|%n' \"\$D\"/* \"\$D\"/.[!.]* \"\$D\"/..?* 2>/dev/null"
+    val result = runCatching { Shell.cmd(cmd).exec() }.getOrNull() ?: return emptyList()
+    val entries = ArrayList<PickerEntry>()
+    for (raw in result.out) {
+        val line = raw.trim()
+        if (line.isEmpty()) continue
+        val parts = line.split("|", limit = 4)
+        if (parts.size < 4) continue
+        val type = parts[0]
+        val size = parts[1].toLongOrNull() ?: 0L
+        val mtime = (parts[2].toLongOrNull() ?: 0L) * 1000L
+        val rawPath = parts[3]
+        val fullPath = if (rawPath.length > 1 && rawPath.startsWith("//")) "/" + rawPath.trimStart('/') else rawPath
+        val name = fullPath.substringAfterLast('/')
+        if (name.isEmpty()) continue
+        val isDir = type == "directory"
+        if (!isDir) {
+            if (type != "regular file") continue
+            if (!name.substringAfterLast('.', "").equals(extension, ignoreCase = true)) continue
+        }
+        entries.add(PickerEntry(name, fullPath, isDir, size, mtime))
+    }
+    return entries
+}
+
+object PickerPreloader {
+    fun preload(context: Context, mode: PickerMode) {
+        val path = lastPath(context, mode)
+        val key = cacheKey(mode, path)
+        if (dirCache.containsKey(key)) return
+        runCatching {
+            val list = listDirectory(path, mode.extension)
+            if (list.isNotEmpty()) dirCache[key] = list
+        }
+    }
+}
+
+private val appIconCache = LruCache<String, ImageBitmap>(128)
+
+private data class PackageDirIndex(
+    val packageByDir: Map<String, String>,
+    val packages: Set<String>,
+)
+
+private object PickerPackageIndex {
+    @Volatile
+    private var cached: PackageDirIndex? = null
+    @Volatile
+    private var cachedAt: Long = 0L
+
+    val current: PackageDirIndex?
+        get() = cached
+
+    fun load(): PackageDirIndex {
+        val now = System.currentTimeMillis()
+        val old = cached
+        if (old != null && now - cachedAt < 5 * 60 * 1000L) return old
+        val byDir = HashMap<String, String>()
+        val pkgs = HashSet<String>()
+        val res = runCatching { Shell.cmd("pm list packages -f 2>/dev/null").exec() }.getOrNull()
+        res?.out?.forEach { raw ->
+            val line = raw.trim()
+            if (!line.startsWith("package:")) return@forEach
+            val rest = line.removePrefix("package:")
+            val eq = rest.lastIndexOf('=')
+            if (eq <= 0) return@forEach
+            val apkPath = rest.substring(0, eq)
+            val pkg = rest.substring(eq + 1).trim()
+            if (pkg.isEmpty()) return@forEach
+            pkgs.add(pkg)
+            if (apkPath.startsWith("/data/app/")) {
+                val tail = apkPath.removePrefix("/data/app/")
+                val topDir = tail.substringBefore('/')
+                if (topDir.isNotEmpty()) byDir["/data/app/$topDir"] = pkg
+            }
+        }
+        val index = PackageDirIndex(byDir, pkgs)
+        cached = index
+        cachedAt = now
+        return index
+    }
+}
+
+private fun resolveFolderPackage(path: String, name: String, index: PackageDirIndex?): String? {
+    val norm = if (path.length > 1 && path.endsWith("/")) path.trimEnd('/') else path
+    index?.packageByDir?.get(norm)?.let { return it }
+    if (index != null) {
+        if (name in index.packages) return name
+        val dash = name.indexOf('-')
+        if (dash > 0) {
+            val candidate = name.substring(0, dash)
+            if (candidate in index.packages) return candidate
+        }
+        return null
+    }
+    // 索引还在加载时，先处理 Android/data、Android/obb 的直接包名目录
+    val markers = listOf("/Android/data/", "/Android/obb/")
+    for (marker in markers) {
+        val idx = path.indexOf(marker)
+        if (idx >= 0) {
+            val rest = path.substring(idx + marker.length)
+            if (rest.isNotEmpty() && !rest.contains('/')) return rest
+        }
+    }
+    return null
+}
+
+private fun loadAppIcon(context: Context, packageName: String): ImageBitmap? {
+    return try {
+        val pm = context.packageManager
+        val drawable = pm.getApplicationIcon(packageName)
+        val size = 48
+        drawable.toBitmap(size, size).asImageBitmap()
+    } catch (_: Throwable) {
+        null
+    }
+}
+
+@Composable
+private fun rememberAppIcon(packageName: String?): ImageBitmap? {
+    if (packageName.isNullOrBlank()) return null
+    val context = LocalContext.current
+    val cached = appIconCache.get(packageName)
+    var icon by remember(packageName) { mutableStateOf(cached) }
+    LaunchedEffect(packageName) {
+        if (icon == null) {
+            val loaded = withContext(Dispatchers.IO) { loadAppIcon(context, packageName) }
+            if (loaded != null) {
+                appIconCache.put(packageName, loaded)
+                icon = loaded
+            }
+        }
+    }
+    return icon
+}
+
+private fun copySelectedToCache(context: Context, paths: List<String>): List<Uri>? {
+    val dir = File(context.cacheDir, "picked")
+    runCatching {
+        if (!dir.exists()) dir.mkdirs()
+        dir.listFiles()?.forEach { it.delete() }
+    }
+    if (paths.isEmpty()) return null
+    val stamp = System.currentTimeMillis()
+    val sb = StringBuilder("mkdir -p " + shellQuote(dir.absolutePath))
+    val dests = ArrayList<File>()
+    paths.forEachIndexed { index, src ->
+        val name = File(src).name.ifBlank { "file$index" }
+        val dst = File(dir, "$stamp-$index-$name")
+        dests.add(dst)
+        sb.append(" && cp -f ").append(shellQuote(src)).append(" ").append(shellQuote(dst.absolutePath))
+            .append(" && chmod 644 ").append(shellQuote(dst.absolutePath))
+    }
+    val r = runCatching { Shell.cmd(sb.toString()).exec() }.getOrNull()
+    if (r == null || !r.isSuccess) return null
+    val uris = ArrayList<Uri>()
+    for (f in dests) {
+        try {
+            uris.add(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f))
+        } catch (_: Throwable) {
+        }
+    }
+    return uris.ifEmpty { null }
+}
+
+@Composable
+fun BakaSUInstallFilePickerDialog(
+    mode: PickerMode,
+    onDismiss: () -> Unit,
+    onConfirm: (List<Uri>) -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        MaterialTheme(
+            colorScheme = lightColorScheme(
+                primary = PickerBlue,
+                onPrimary = Color.White,
+                background = PickerBackground,
+                surface = PickerSurface,
+                onSurface = PickerOnSurface,
+                secondary = PickerSecondary,
+            )
+        ) {
+            BakaSUInstallFilePicker(mode = mode, onBack = onDismiss, onConfirm = onConfirm)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun BakaSUInstallFilePicker(
+    mode: PickerMode,
+    onBack: () -> Unit,
+    onConfirm: (List<Uri>) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val root = remember { defaultRoot() }
+
+    var currentPath by remember { mutableStateOf(lastPath(context, mode)) }
+    val bookmarks = remember { loadBookmarks(context).toMutableStateList() }
+    val selectedPaths = remember { mutableStateListOf<String>() }
+    val initialCache = remember { dirCache[cacheKey(mode, currentPath)] }
+    var entries by remember { mutableStateOf<List<PickerEntry>>(initialCache ?: emptyList()) }
+    var loading by remember { mutableStateOf(initialCache == null) }
+    var packageIndex by remember { mutableStateOf(PickerPackageIndex.current) }
+    LaunchedEffect(Unit) {
+        if (packageIndex == null) {
+            packageIndex = withContext(Dispatchers.IO) { PickerPackageIndex.load() }
+        }
+    }
+    var copying by remember { mutableStateOf(false) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var showSearch by remember { mutableStateOf(false) }
+    var searchText by remember { mutableStateOf("") }
+    var showBookmarks by remember { mutableStateOf(false) }
+    var showEditDialog by remember { mutableStateOf(false) }
+    var editNote by remember { mutableStateOf("") }
+    var editPath by remember { mutableStateOf("") }
+    var editIsNew by remember { mutableStateOf(false) }
+
+    fun goTo(path: String) {
+        currentPath = path
+        saveLastPath(context, mode, path)
+        searchText = ""
+    }
+
+    LaunchedEffect(currentPath, refreshTick) {
+        val key = cacheKey(mode, currentPath)
+        val cached = dirCache[key]
+        if (cached != null) {
+            entries = cached
+            loading = false
+        } else if (entries.isEmpty()) {
+            loading = true
+        }
+        val fresh = withContext(Dispatchers.IO) { listDirectory(currentPath, mode.extension) }
+        entries = fresh
+        loading = false
+        dirCache[key] = fresh
+    }
+
+    val shownEntries = remember(entries, searchText) {
+        val query = searchText.trim().lowercase(Locale.ROOT)
+        val list = entries.filter { entry ->
+            query.isEmpty() || entry.name.lowercase(Locale.ROOT).contains(query)
+        }
+        list.sortedWith(
+            compareBy<PickerEntry> { !it.isDir }
+                .thenBy { it.name.lowercase(Locale.ROOT) }
+        )
+    }
+
+    val selectedFiles = selectedPaths.map(::File)
+    val selectedSize = selectedFiles.sumOf { if (it.isFile) it.length() else 0L }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = PickerBackground) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+            // top bar
+            Row(
+                modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                }
+                Text(
+                    text = mode.title,
+                    modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PickerOnSurface,
+                )
+                IconButton(onClick = { showSearch = !showSearch; if (!showSearch) searchText = "" }) {
+                    Icon(Icons.Filled.Search, contentDescription = "搜索", tint = PickerOnSurface)
+                }
+                IconButton(onClick = { refreshTick++ }) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "刷新", tint = PickerOnSurface)
+                }
+            }
+
+            // path row (full width) + bookmark pill
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.weight(1f)
+                        .clickable { if (currentPath != "/") goTo(File(currentPath).parent ?: "/") },
+                    shape = RoundedCornerShape(25.dp),
+                    color = PickerSurface,
+                    shadowElevation = 1.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.Home,
+                            contentDescription = null,
+                            tint = PickerBlue,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = currentPath,
+                            modifier = Modifier.weight(1f),
+                            maxLines = Int.MAX_VALUE,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PickerOnSurface,
+                        )
+                        Icon(
+                            Icons.Filled.ChevronRight,
+                            contentDescription = null,
+                            tint = PickerSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                Box {
+                    Surface(
+                        modifier = Modifier.size(50.dp),
+                        shape = CircleShape,
+                        color = PickerSurface,
+                        shadowElevation = 1.dp,
+                    ) {
+                        IconButton(onClick = {
+                            if (showBookmarks) {
+                                showBookmarks = false
+                            } else {
+                                refreshTick++
+                                showBookmarks = true
+                            }
+                        }) {
+                            Icon(
+                                Icons.Filled.Bookmark,
+                                contentDescription = null,
+                                tint = PickerBlue,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = showBookmarks,
+                        onDismissRequest = { showBookmarks = false },
+                        modifier = Modifier.width(124.dp),
+                    ) {
+                        bookmarks.forEach { bookmark ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = {
+                                            showBookmarks = false
+                                            goTo(bookmark.path)
+                                        },
+                                        onLongClick = {
+                                            showBookmarks = false
+                                            editNote = bookmark.note
+                                            editPath = bookmark.path
+                                            editIsNew = false
+                                            showEditDialog = true
+                                        },
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.End,
+                                ) {
+                                    Text(
+                                        bookmark.note.ifBlank { File(bookmark.path).name },
+                                        fontSize = 13.sp,
+                                        lineHeight = 17.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = PickerOnSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.End,
+                                    )
+                                    Text(
+                                        bookmark.path,
+                                        fontSize = 10.sp,
+                                        lineHeight = 13.sp,
+                                        color = PickerSecondary,
+                                        maxLines = Int.MAX_VALUE,
+                                        textAlign = TextAlign.End,
+                                    )
+                                }
+                                Spacer(Modifier.width(2.dp))
+                                Icon(
+                                    Icons.Filled.Edit,
+                                    contentDescription = "长按改备注",
+                                    tint = PickerSecondary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable {
+                                    showBookmarks = false
+                                    editNote = File(currentPath).name.ifBlank { "内部存储" }
+                                    editPath = currentPath
+                                    editIsNew = true
+                                    showEditDialog = true
+                                }
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.End,
+                            ) {
+                                Text(
+                                    "＋ 收藏当前目录",
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
+                                    color = PickerBlue,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.End,
+                                )
+                                Text(
+                                    "可为收藏项填写备注",
+                                    fontSize = 10.sp,
+                                    lineHeight = 13.sp,
+                                    color = PickerSecondary,
+                                    textAlign = TextAlign.End,
+                                )
+                            }
+                            Spacer(Modifier.width(2.dp))
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = null,
+                                tint = PickerBlue,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (showSearch) {
+                OutlinedTextField(
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    singleLine = true,
+                    placeholder = { Text("搜索当前目录…") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    shape = RoundedCornerShape(16.dp),
+                )
+            }
+
+            // root / internal storage switch
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).height(44.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = PickerSurface,
+                shadowElevation = 1.dp,
+            ) {
+                Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f).height(44.dp)
+                            .clickable { goTo("/") },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.Smartphone,
+                            contentDescription = null,
+                            tint = if (currentPath == "/") PickerBlue else PickerOnSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "根目录",
+                            color = if (currentPath == "/") PickerBlue else PickerOnSurface,
+                            fontWeight = if (currentPath == "/") FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                    Box(Modifier.width(1.dp).height(22.dp).background(PickerLine))
+                    Row(
+                        modifier = Modifier.weight(1f).height(44.dp)
+                            .clickable { goTo(root) },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.Storage,
+                            contentDescription = null,
+                            tint = if (currentPath == root) PickerBlue else PickerOnSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "内部存储",
+                            modifier = Modifier.offset(y = (-2).dp),
+                            color = if (currentPath == root) PickerBlue else PickerOnSurface,
+                            fontWeight = if (currentPath == root) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+
+            if (copying) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    loading && shownEntries.isEmpty() -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("正在读取…", color = PickerSecondary)
+                    }
+                    shownEntries.isEmpty() -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (searchText.isNotBlank()) "没有匹配的文件" else "当前目录没有符合条件的文件",
+                            color = PickerSecondary,
+                        )
+                    }
+                    else -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 12.dp),
+                    ) {
+                        items(shownEntries, key = { it.path }) { entry ->
+                            val selected = entry.path in selectedPaths
+                            val ext = entry.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                            val typeColor = when (ext) {
+                                "zip" -> PickerBlue
+                                "kpm" -> PickerGreen
+                                "img" -> PickerImage
+                                else -> PickerSecondary
+                            }
+                            val date = remember(entry.modified) {
+                                SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.getDefault())
+                                    .format(Date(entry.modified))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(vertical = 2.dp)
+                                    .background(
+                                        if (selected) PickerBlueSoft else Color.Transparent,
+                                        RoundedCornerShape(15.dp),
+                                    )
+                                    .clickable {
+                                        if (entry.isDir) {
+                                            goTo(entry.path)
+                                        } else {
+                                            if (selected) selectedPaths.remove(entry.path)
+                                            else selectedPaths.add(entry.path)
+                                        }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (entry.isDir) {
+                                    val pkg = remember(entry.path, packageIndex) {
+                                        resolveFolderPackage(entry.path, entry.name, packageIndex)
+                                    }
+                                    val appIcon = rememberAppIcon(pkg)
+                                    Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Filled.Folder,
+                                            contentDescription = "文件夹",
+                                            tint = PickerBlue,
+                                            modifier = Modifier.size(32.dp),
+                                        )
+                                        if (appIcon != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .size(15.dp)
+                                                    .background(Color.White, CircleShape)
+                                                    .padding(1.dp)
+                                                    .clip(CircleShape),
+                                            ) {
+                                                Image(
+                                                    bitmap = appIcon,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                                    contentScale = ContentScale.Crop,
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 30.dp, height = 33.dp)
+                                            .background(
+                                                typeColor,
+                                                RoundedCornerShape(
+                                                    topStart = 5.dp,
+                                                    topEnd = 5.dp,
+                                                    bottomStart = 5.dp,
+                                                    bottomEnd = 8.dp,
+                                                ),
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = ext.uppercase(Locale.ROOT).ifBlank { "FILE" },
+                                            color = Color.White,
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = entry.name,
+                                        maxLines = Int.MAX_VALUE,
+                                        fontWeight = FontWeight.Medium,
+                                        color = PickerOnSurface,
+                                    )
+                                    Text(
+                                        text = if (entry.isDir) {
+                                            "文件夹  ·  $date"
+                                        } else {
+                                            "${Formatter.formatFileSize(context, entry.size)}  ·  $date"
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = PickerSecondary,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                if (entry.isDir) {
+                                    Icon(
+                                        Icons.Filled.ChevronRight,
+                                        contentDescription = "进入目录",
+                                        tint = PickerSecondary,
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .background(
+                                                if (selected) PickerBlue else Color.Transparent,
+                                                CircleShape,
+                                            )
+                                            .then(
+                                                if (selected) Modifier else Modifier.border(
+                                                    1.5.dp,
+                                                    PickerCheckBorder,
+                                                    CircleShape,
+                                                )
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (selected) {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = "已选择",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // bottom floating bar
+            Box(
+                modifier = Modifier.fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp)
+                    .padding(top = 8.dp, bottom = 10.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(28.dp),
+                    color = PickerSurface,
+                    shadowElevation = 8.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "已选择 ${selectedPaths.size} 项",
+                                fontWeight = FontWeight.SemiBold,
+                                color = PickerOnSurface,
+                            )
+                            Text(
+                                Formatter.formatFileSize(context, selectedSize),
+                                color = PickerSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                if (copying || selectedPaths.isEmpty()) return@Button
+                                copying = true
+                                val paths = selectedPaths.toList()
+                                scope.launch {
+                                    val uris = withContext(Dispatchers.IO) {
+                                        copySelectedToCache(context, paths)
+                                    }
+                                    copying = false
+                                    if (uris.isNullOrEmpty()) {
+                                        Toast.makeText(context, "复制所选文件失败", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        onConfirm(uris)
+                                    }
+                                }
+                            },
+                            enabled = selectedPaths.isNotEmpty() && !copying,
+                            shape = RoundedCornerShape(28.dp),
+                            contentPadding = PaddingValues(horizontal = 30.dp, vertical = 12.dp),
+                        ) {
+                            Text("确定")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showEditDialog) {
+        AlertDialog(
+            onDismissRequest = { showEditDialog = false },
+            title = { Text("备注") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = editNote,
+                        onValueChange = { editNote = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("备注名称") },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        editPath,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PickerSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            confirmButton = {
+                Row {
+                    if (!editIsNew) {
+                        TextButton(onClick = {
+                            bookmarks.removeAll { it.path == editPath }
+                            saveBookmarks(context, bookmarks)
+                            showEditDialog = false
+                        }) {
+                            Text("删除", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    TextButton(onClick = {
+                        val note = editNote.trim().ifBlank { File(editPath).name.ifBlank { editPath } }
+                        if (editIsNew) {
+                            if (bookmarks.none { it.path == editPath }) {
+                                bookmarks.add(PickerBookmark(note, editPath))
+                            }
+                        } else {
+                            val idx = bookmarks.indexOfFirst { it.path == editPath }
+                            if (idx >= 0) bookmarks[idx] = PickerBookmark(note, editPath)
+                        }
+                        saveBookmarks(context, bookmarks)
+                        showEditDialog = false
+                    }) {
+                        Text("保存")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditDialog = false }) { Text("取消") }
+            },
+        )
+    }
+}
+''')
+print('v135 broad app icon resolution ok')
