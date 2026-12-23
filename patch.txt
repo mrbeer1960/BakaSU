@@ -6284,3 +6284,214 @@ if _o not in _s:
 _s = _s.replace(_o, _n, 1)
 open(_p, 'w', encoding='utf-8').write(_s)
 print('v126 file picker + kpm multi load ok')
+
+# ===== v127. 文件选择器修复：书签点按跳路径/长按改备注、名称靠右近笔、长文件名换行完整显示、修复 // 路径、批量统计文件夹项数加速进入目录 =====
+_p = 'mobile/src/main/java/org/bakasu/bakasu/ui/filepicker/BakaSUInstallFilePicker.kt'
+_s = open(_p, encoding='utf-8').read()
+_o = r'''import androidx.compose.foundation.background
+'''
+_n = r'''import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+'''
+if _o not in _s:
+    sys.exit('v127 import expfoundation anchor miss')
+_s = _s.replace(_o, _n, 1)
+open(_p, 'w', encoding='utf-8').write(_s)
+_p = 'mobile/src/main/java/org/bakasu/bakasu/ui/filepicker/BakaSUInstallFilePicker.kt'
+_s = open(_p, encoding='utf-8').read()
+_o = r'''import androidx.compose.foundation.clickable
+'''
+_n = r'''import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+'''
+if _o not in _s:
+    sys.exit('v127 import combinedClickable anchor miss')
+_s = _s.replace(_o, _n, 1)
+open(_p, 'w', encoding='utf-8').write(_s)
+_p = 'mobile/src/main/java/org/bakasu/bakasu/ui/filepicker/BakaSUInstallFilePicker.kt'
+_s = open(_p, encoding='utf-8').read()
+_o = r'''import androidx.compose.ui.text.font.FontWeight
+'''
+_n = r'''import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+'''
+if _o not in _s:
+    sys.exit('v127 import TextAlign anchor miss')
+_s = _s.replace(_o, _n, 1)
+open(_p, 'w', encoding='utf-8').write(_s)
+_p = 'mobile/src/main/java/org/bakasu/bakasu/ui/filepicker/BakaSUInstallFilePicker.kt'
+_s = open(_p, encoding='utf-8').read()
+_i = _s.find('private fun listDirectory(path: String, extension: String): List<PickerEntry> {')
+_j = _s.find('private fun copySelectedToCache(context: Context, paths: List<String>): List<Uri>? {', _i)
+if _i < 0 or _j < 0: sys.exit('v127 listDirectory anchor miss')
+_n = r'''private fun listDirectory(path: String, extension: String): List<PickerEntry> {
+    val q = shellQuote(path)
+    val cmd = "D=$q; if [ ! -d \"\$D\" ]; then exit 0; fi; " +
+        "stat -c '%F|%s|%Y|%n' \"\$D\"/* \"\$D\"/.[!.]* \"\$D\"/..?* 2>/dev/null"
+    val result = runCatching { Shell.cmd(cmd).exec() }.getOrNull() ?: return emptyList()
+    val entries = ArrayList<PickerEntry>()
+    for (raw in result.out) {
+        val line = raw.trim()
+        if (line.isEmpty()) continue
+        val parts = line.split("|", limit = 4)
+        if (parts.size < 4) continue
+        val type = parts[0]
+        val size = parts[1].toLongOrNull() ?: 0L
+        val mtime = (parts[2].toLongOrNull() ?: 0L) * 1000L
+        val rawPath = parts[3]
+        val fullPath = if (rawPath.length > 1 && rawPath.startsWith("//")) "/" + rawPath.trimStart('/') else rawPath
+        val name = fullPath.substringAfterLast('/')
+        if (name.isEmpty()) continue
+        val isDir = type == "directory"
+        if (!isDir) {
+            if (type != "regular file") continue
+            if (!name.substringAfterLast('.', "").equals(extension, ignoreCase = true)) continue
+        }
+        entries.add(PickerEntry(name, fullPath, isDir, size, mtime))
+    }
+    val dirs = entries.filter { it.isDir }
+    if (dirs.isEmpty()) return entries
+    // 一次 shell 调用批量统计所有文件夹项数，避免进入目录时逐个 shell 往返造成卡顿
+    val countCmd = "for p in " + dirs.joinToString(" ") { shellQuote(it.path) } +
+        "; do n=\$(ls -A \"\$p\" 2>/dev/null | wc -l | tr -d ' '); echo \"N|\$n|\$p\"; done"
+    val countRes = runCatching { Shell.cmd(countCmd).exec() }.getOrNull()
+    val countMap = HashMap<String, Int>()
+    countRes?.out?.forEach { raw ->
+        val line = raw.trim()
+        if (!line.startsWith("N|")) return@forEach
+        val parts = line.split("|", limit = 3)
+        if (parts.size == 3) {
+            val cnt = parts[1].toIntOrNull() ?: 0
+            countMap[parts[2]] = cnt
+        }
+    }
+    return entries.map { e -> if (e.isDir) e.copy(itemCount = countMap[e.path] ?: -1) else e }
+}
+
+'''
+_s = _s[:_i] + _n + _s[_j:]
+open(_p, 'w', encoding='utf-8').write(_s)
+_p = 'mobile/src/main/java/org/bakasu/bakasu/ui/filepicker/BakaSUInstallFilePicker.kt'
+_s = open(_p, encoding='utf-8').read()
+_o = r'''                        bookmarks.forEach { bookmark ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            bookmark.note.ifBlank { File(bookmark.path).name },
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = PickerOnSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            bookmark.path,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = PickerSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Filled.Edit,
+                                        contentDescription = "备注",
+                                        tint = PickerSecondary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                onClick = {
+                                    showBookmarks = false
+                                    editNote = bookmark.note
+                                    editPath = bookmark.path
+                                    editIsNew = false
+                                    showEditDialog = true
+                                },
+                            )
+                        }'''
+_n = r'''                        bookmarks.forEach { bookmark ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = {
+                                            showBookmarks = false
+                                            goTo(bookmark.path)
+                                        },
+                                        onLongClick = {
+                                            showBookmarks = false
+                                            editNote = bookmark.note
+                                            editPath = bookmark.path
+                                            editIsNew = false
+                                            showEditDialog = true
+                                        },
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.End,
+                                ) {
+                                    Text(
+                                        bookmark.note.ifBlank { File(bookmark.path).name },
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = PickerOnSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.End,
+                                    )
+                                    Text(
+                                        bookmark.path,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = PickerSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.End,
+                                    )
+                                }
+                                Spacer(Modifier.width(2.dp))
+                                Icon(
+                                    Icons.Filled.Edit,
+                                    contentDescription = "长按改备注",
+                                    tint = PickerSecondary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }'''
+if _o not in _s:
+    sys.exit('v127 bookmark item anchor miss')
+_s = _s.replace(_o, _n, 1)
+open(_p, 'w', encoding='utf-8').write(_s)
+_p = 'mobile/src/main/java/org/bakasu/bakasu/ui/filepicker/BakaSUInstallFilePicker.kt'
+_s = open(_p, encoding='utf-8').read()
+_o = r'''@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BakaSUInstallFilePicker('''
+_n = r'''@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun BakaSUInstallFilePicker('''
+if _o not in _s:
+    sys.exit('v127 optin anchor miss')
+_s = _s.replace(_o, _n, 1)
+open(_p, 'w', encoding='utf-8').write(_s)
+_p = 'mobile/src/main/java/org/bakasu/bakasu/ui/filepicker/BakaSUInstallFilePicker.kt'
+_s = open(_p, encoding='utf-8').read()
+_o = r'''                                    Text(
+                                        text = entry.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontWeight = FontWeight.Medium,
+                                        color = PickerOnSurface,
+                                    )'''
+_n = r'''                                    Text(
+                                        text = entry.name,
+                                        maxLines = Int.MAX_VALUE,
+                                        fontWeight = FontWeight.Medium,
+                                        color = PickerOnSurface,
+                                    )'''
+if _o not in _s:
+    sys.exit('v127 filename wrap anchor miss')
+_s = _s.replace(_o, _n, 1)
+open(_p, 'w', encoding='utf-8').write(_s)
+print('v127 picker fixes ok')
