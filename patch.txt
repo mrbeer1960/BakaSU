@@ -44610,3 +44610,77 @@ fun BakaSUInstallFilePicker(
 }
 ''')
 print('v163 edge padding 0dp ok')
+
+import sys
+# ===== v164. 刷写输出顶栏失败标题修成「刷写失败」（成功仍「刷写完成」/进行中「刷写中」）；失败也用 -4.5dp 偏移；
+#             保存日志写文件挪到 Dispatchers.IO；KsuCli.flashModule 读文件 catch 放宽到 Exception =====
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+s = open(p, encoding='utf-8').read()
+old_call = 'FlashOutputTopBar(state.status, state.successTitleRes, { if (canGoBack) onBack() }, {'
+new_call = 'FlashOutputTopBar(state.status, { if (canGoBack) onBack() }, {'
+if old_call in s:
+    s = s.replace(old_call, new_call, 1)
+elif new_call not in s:
+    sys.exit('FlashOutputTopBar call miss')
+old_write = '                    file.writeText(logContent)'
+if 'withContext(Dispatchers.IO) { file.writeText(logContent) }' not in s:
+    if s.count(old_write) != 1:
+        sys.exit('writeText miss')
+    s = s.replace(old_write, '                    withContext(Dispatchers.IO) { file.writeText(logContent) }', 1)
+if 'import kotlinx.coroutines.Dispatchers' not in s:
+    if 'import kotlinx.coroutines.launch' not in s:
+        sys.exit('launch import miss')
+    s = s.replace(
+        'import kotlinx.coroutines.launch',
+        'import kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.launch\nimport kotlinx.coroutines.withContext',
+        1,
+    )
+old_sig = '''private fun FlashOutputTopBar(
+    status: FlashingStatus,
+    successTitleRes: Int?,
+    onBack: () -> Unit,'''
+new_sig = '''private fun FlashOutputTopBar(
+    status: FlashingStatus,
+    onBack: () -> Unit,'''
+if old_sig in s:
+    s = s.replace(old_sig, new_sig, 1)
+elif new_sig not in s:
+    sys.exit('FlashOutputTopBar sig miss')
+old_titleres = '''    val titleRes = if (status == FlashingStatus.SUCCESS) {
+        successTitleRes ?: status.resId
+    } else {
+        status.resId
+    }
+'''
+if old_titleres in s:
+    s = s.replace(old_titleres, '', 1)
+old_text = '''                if (status == FlashingStatus.SUCCESS) "刷写完成" else "刷写中",'''
+new_text = '''                when (status) {
+                    FlashingStatus.FLASHING -> stringResource(R.string.flashing)
+                    FlashingStatus.SUCCESS -> stringResource(R.string.flash_success)
+                    FlashingStatus.FAILED -> stringResource(R.string.flash_failed)
+                },'''
+if old_text in s:
+    s = s.replace(old_text, new_text, 1)
+elif 'FlashingStatus.FAILED -> stringResource(R.string.flash_failed)' not in s:
+    sys.exit('topbar title miss')
+old_off = '        titleOffsetX = if (status == FlashingStatus.SUCCESS) (-4.5).dp else (-4.4).dp,'
+new_off = '        titleOffsetX = if (status == FlashingStatus.FLASHING) (-4.4).dp else (-4.5).dp,'
+if old_off in s:
+    s = s.replace(old_off, new_off, 1)
+elif new_off not in s:
+    sys.exit('titleOffsetX miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p2 = 'common/src/main/java/org/bakasu/bakasu/data/shell/KsuCli.kt'
+k = open(p2, encoding='utf-8').read()
+old_catch = '''            } catch (error: IOException) {
+                if (error is DownloadVerificationException) uri.path?.let { RegistryDownloadStore.delete(root, File(it)) }'''
+new_catch = '''            } catch (error: Exception) {
+                if (error is DownloadVerificationException) uri.path?.let { RegistryDownloadStore.delete(root, File(it)) }'''
+if old_catch in k:
+    k = k.replace(old_catch, new_catch, 1)
+elif new_catch not in k:
+    sys.exit('flashModule catch miss')
+open(p2, 'w', encoding='utf-8').write(k)
+print('v164 flash title / io / catch ok')
