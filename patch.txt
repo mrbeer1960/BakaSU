@@ -45383,3 +45383,23 @@ for old, new in uses:
 
 open(p, 'w', encoding='utf-8').write(s)
 print('v175 module action icons outlined ok')
+import sys
+# ===== v176. 执行/WebUI/卸载 按钮 contentColor 改回 onSecondaryContainer（对齐 Nova Material 代码）；
+#              更新按钮保持 primary + onPrimary；Outlined 线框不变 =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionButton.kt'
+s = open(p, encoding='utf-8').read()
+old = '''    // 执行/WebUI/卸载 = secondaryContainer 底 + primary 图标（主题色，对齐 Nova 截图）；
+    // 更新 = primary + onPrimary
+    val containerColor = if (isUpdate) colorScheme.primary else colorScheme.secondaryContainer
+    val contentTint = if (isUpdate) colorScheme.onPrimary else colorScheme.primary'''
+new = '''    // 对齐 Nova Material：执行/WebUI/卸载 = secondaryContainer 底 + onSecondaryContainer 线框；
+    // 更新 = primary + onPrimary
+    val containerColor = if (isUpdate) colorScheme.primary else colorScheme.secondaryContainer
+    val contentTint = if (isUpdate) colorScheme.onPrimary else colorScheme.onSecondaryContainer'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif new not in s:
+    sys.exit('ModuleActionButton onSecondaryContainer revert miss')
+open(p, 'w', encoding='utf-8').write(s)
+print('v176 action button content = onSecondaryContainer ok')
