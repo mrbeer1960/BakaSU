@@ -45319,3 +45319,23 @@ elif 'contentSpacing = 9.5.dp' not in s:
     sys.exit('HomePage contentSpacing 9.5 miss')
 open(p, 'w', encoding='utf-8').write(s)
 print('v173 home status card text shift -0.5dp ok')
+import sys
+# ===== v174. 按钮图标色：执行/WebUI/卸载 → contentColor 改 primary（主题色，与 Nova 截图一致）；
+#              底色仍 secondaryContainer；更新按钮保持 primary + onPrimary =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionButton.kt'
+s = open(p, encoding='utf-8').read()
+old = '''    // SukiSU Nova 配色：执行/WebUI/卸载 = secondaryContainer + onSecondaryContainer；
+    // 更新 = primary + onPrimary
+    val containerColor = if (isUpdate) colorScheme.primary else colorScheme.secondaryContainer
+    val contentTint = if (isUpdate) colorScheme.onPrimary else colorScheme.onSecondaryContainer'''
+new = '''    // 执行/WebUI/卸载 = secondaryContainer 底 + primary 图标（主题色，对齐 Nova 截图）；
+    // 更新 = primary + onPrimary
+    val containerColor = if (isUpdate) colorScheme.primary else colorScheme.secondaryContainer
+    val contentTint = if (isUpdate) colorScheme.onPrimary else colorScheme.primary'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif new not in s:
+    sys.exit('ModuleActionButton primary tint miss')
+open(p, 'w', encoding='utf-8').write(s)
+print('v174 action button content = primary ok')
