@@ -451,7 +451,8 @@ install_module() {
     mktouch $NVBASE/modules/$MODID/update
     rm -rf $NVBASE/modules/$MODID/remove 2>/dev/null
     rm -rf $NVBASE/modules/$MODID/disable 2>/dev/null
-    cp -af $MODPATH/module.prop $NVBASE/modules/$MODID/module.prop
+    # 已安装过的模块更新时不覆盖 live 的 module.prop（首次安装才写）
+    [ -f $NVBASE/modules/$MODID/module.prop ] || cp -af $MODPATH/module.prop $NVBASE/modules/$MODID/module.prop
 
     # Tell ksud to apply the module right away
     if [ "$MODULE_HOT_INSTALL_REQUEST" = "true" ]; then
