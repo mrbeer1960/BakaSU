@@ -44981,3 +44981,270 @@ elif new not in s:
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v170 check->track color + button onPrimaryContainer ok')
+import sys
+# ===== v171. ① ksud：已安装过的模块更新时不再提前覆盖 live 的 module.prop（首次安装照旧），
+#              重启时由 handle_updated_modules 整个 modules_update/<id> 一起替换
+#              ② 管理器：新增 pendingVersion/pendingVersionCode（读 modules_update/<id>/module.prop），
+#                「新装」用待重启版本；在线更新检查的比较基准改用待重启 versionCode
+#              ③ 四个按钮改用 SukiSU Ultra 4.1.x 配色 =====
+
+# ---------- ① ksud ----------
+p = '../userspace/ksud/src/android/module/mod.rs'
+s = open(p, encoding='utf-8').read()
+old = '''    let module_dir = Path::new(MODULE_DIR).join(module_id);
+    // A metamodule doing its own hot install may have moved the marker into the live dir
+    std::fs::remove_file(module_dir.join(defs::HOT_INSTALL_MARKER)).ok();
+    ensure_dir_exists(&module_dir)?;
+    copy(
+        updated_dir.join("module.prop"),
+        module_dir.join("module.prop"),
+    )?;
+    ensure_file_exists(module_dir.join(UPDATE_FILE_NAME))?;'''
+new = '''    let module_dir = Path::new(MODULE_DIR).join(module_id);
+    // A metamodule doing its own hot install may have moved the marker into the live dir
+    std::fs::remove_file(module_dir.join(defs::HOT_INSTALL_MARKER)).ok();
+    // 已安装过的模块更新时先不覆盖 live 的 module.prop（版本仍显示旧版）；
+    // 重启时 handle_updated_modules 会把整个 modules_update/<id> 一起换进来。
+    // 首次安装照旧写入 module.prop，让模块立刻出现在模块列表里。
+    let already_installed = module_dir.join("module.prop").exists();
+    ensure_dir_exists(&module_dir)?;
+    if !already_installed {
+        copy(
+            updated_dir.join("module.prop"),
+            module_dir.join("module.prop"),
+        )?;
+    }
+    ensure_file_exists(module_dir.join(UPDATE_FILE_NAME))?;'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'already_installed' not in s:
+    sys.exit('ksud module.prop keep miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+# ---------- ② InstalledModule ----------
+p = 'common/src/main/java/org/bakasu/bakasu/domain/model/InstalledModule.kt'
+s = open(p, encoding='utf-8').read()
+old = '''    val moduleUpdate: ModuleUpdateMetadata?,
+)'''
+new = '''    val moduleUpdate: ModuleUpdateMetadata?,
+    val pendingVersion: String? = null,
+    val pendingVersionCode: Int? = null,
+)'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'pendingVersionCode' not in s:
+    sys.exit('InstalledModule pending fields miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+# ---------- ③ ModuleRepository ----------
+p = 'common/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
+s = open(p, encoding='utf-8').read()
+if 'import com.topjohnwu.superuser.io.SuFileInputStream' not in s:
+    old_imp = 'import com.topjohnwu.superuser.io.SuFile\n'
+    if old_imp not in s:
+        sys.exit('ModuleRepository SuFile import miss')
+    s = s.replace(old_imp, old_imp + 'import com.topjohnwu.superuser.io.SuFileInputStream\n', 1)
+
+old_map = '''                val modules = parseModules(ksuCliRepository.listModules()).map { module ->
+                    val previous = previousModules[module.id]
+                    if (previous != null &&
+                        previous.updateJson == module.updateJson &&
+                        previous.versionCode == module.versionCode &&
+                        previous.enabled == module.enabled &&
+                        previous.update == module.update &&
+                        previous.remove == module.remove
+                    ) {
+                        module.copy(moduleUpdate = previous.moduleUpdate)
+                    } else {
+                        module
+                    }
+                }'''
+new_map = '''                val modules = parseModules(ksuCliRepository.listModules()).map { module ->
+                    val resolved = resolvePendingUpdate(module)
+                    val previous = previousModules[module.id]
+                    if (previous != null &&
+                        previous.updateJson == resolved.updateJson &&
+                        previous.versionCode == resolved.versionCode &&
+                        previous.enabled == resolved.enabled &&
+                        previous.update == resolved.update &&
+                        previous.remove == resolved.remove &&
+                        previous.pendingVersion == resolved.pendingVersion &&
+                        previous.pendingVersionCode == resolved.pendingVersionCode
+                    ) {
+                        resolved.copy(moduleUpdate = previous.moduleUpdate)
+                    } else {
+                        resolved
+                    }
+                }'''
+if old_map in s:
+    s = s.replace(old_map, new_map, 1)
+elif 'resolvePendingUpdate(module)' not in s:
+    sys.exit('ModuleRepository map miss')
+
+old_anchor = '''    /** 网络更新检查：按模块共享进行中的请求（kowsu 的 updateInfoInFlight 模型），多轮可并行且互不打断。 */'''
+helper = '''    /** 待重启（modules_update）里的 version / versionCode；模块不在待重启状态时清空。 */
+    private fun resolvePendingUpdate(module: InstalledModule): InstalledModule {
+        if (!module.update) {
+            return if (module.pendingVersion == null && module.pendingVersionCode == null) {
+                module
+            } else {
+                module.copy(pendingVersion = null, pendingVersionCode = null)
+            }
+        }
+        val pending = readPendingModuleProp(module.dirId)
+            ?: return module.copy(pendingVersion = null, pendingVersionCode = null)
+        return module.copy(pendingVersion = pending.first, pendingVersionCode = pending.second)
+    }
+
+    private fun readPendingModuleProp(dirId: String): Pair<String, Int?>? = runCatching {
+        val text = SuFileInputStream.open(SuFile("/data/adb/modules_update/$dirId/module.prop"))
+            .bufferedReader().use { it.readText() }
+        var version: String? = null
+        var code: Int? = null
+        for (line in text.lineSequence()) {
+            val eq = line.indexOf('=')
+            if (eq <= 0) continue
+            val key = line.substring(0, eq).trim()
+            val value = line.substring(eq + 1).trim()
+            when (key) {
+                "version" -> if (value.isNotEmpty()) version = value
+                "versionCode" -> code = value.toIntOrNull()
+            }
+        }
+        version?.let { it to code }
+    }.getOrNull()
+
+'''
+if helper not in s:
+    if old_anchor not in s:
+        sys.exit('ModuleRepository refresh anchor miss')
+    s = s.replace(old_anchor, helper + old_anchor, 1)
+
+old_sig = '''        val signature = ModuleUpdateSignature(
+            updateJson = module.updateJson,
+            versionCode = module.versionCode,
+            enabled = module.enabled,
+            update = module.update,
+            remove = module.remove,
+        )'''
+new_sig = '''        val effectiveVersionCode = if (module.update) module.pendingVersionCode ?: module.versionCode else module.versionCode
+        val signature = ModuleUpdateSignature(
+            updateJson = module.updateJson,
+            versionCode = effectiveVersionCode,
+            enabled = module.enabled,
+            update = module.update,
+            remove = module.remove,
+        )'''
+if old_sig in s:
+    s = s.replace(old_sig, new_sig, 1)
+elif 'effectiveVersionCode' not in s:
+    sys.exit('ModuleRepository signature miss')
+
+old_chk = '''            runCatching { checkUpdate(module.updateJson, module.versionCode).getOrThrow() }'''
+new_chk = '''            runCatching { checkUpdate(module.updateJson, effectiveVersionCode).getOrThrow() }'''
+if old_chk in s:
+    s = s.replace(old_chk, new_chk, 1)
+elif 'checkUpdate(module.updateJson, effectiveVersionCode)' not in s:
+    sys.exit('ModuleRepository checkUpdate miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+# ---------- ④ ModulePage: 新装用 pendingVersion；更新按钮传 isUpdate ----------
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt'
+s = open(p, encoding='utf-8').read()
+old = '''                    } else if (module.update) {
+                        stringResource(R.string.module_newly_installed, module.version)'''
+new = '''                    } else if (module.update) {
+                        stringResource(R.string.module_newly_installed, module.pendingVersion ?: module.version)'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'module.pendingVersion ?: module.version' not in s:
+    sys.exit('ModulePage pending version miss')
+
+old_btn = '''                        ModuleActionButton(onClick = { onUpdate(module) }) {
+                            Icon(Icons.TwoTone.Download, contentDescription = stringResource(R.string.module_update))
+                        }'''
+new_btn = '''                        ModuleActionButton(onClick = { onUpdate(module) }, isUpdate = true) {
+                            Icon(Icons.TwoTone.Download, contentDescription = stringResource(R.string.module_update))
+                        }'''
+if old_btn in s:
+    s = s.replace(old_btn, new_btn, 1)
+elif 'ModuleActionButton(onClick = { onUpdate(module) }, isUpdate = true)' not in s:
+    sys.exit('ModulePage update button isUpdate miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+# ---------- ⑤ ModuleActionButton: SukiSU Ultra 4.1.x 配色 ----------
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionButton.kt'
+s = open(p, encoding='utf-8').read()
+old_full = '''@Composable
+internal fun ModuleActionButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val colors = ButtonDefaults.filledTonalButtonColors()
+    Surface(
+        modifier = modifier
+            .padding(vertical = 5.dp)
+            .size(width = 52.dp, height = 32.dp)
+            .clip(ButtonDefaults.filledTonalShape)
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+        color = if (enabled) MaterialTheme.colorScheme.primaryContainer else colors.disabledContainerColor,
+        contentColor = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else colors.disabledContentColor,
+    ) {'''
+new_full = '''@Composable
+internal fun ModuleActionButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    isUpdate: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val colors = ButtonDefaults.filledTonalButtonColors()
+    val colorScheme = MaterialTheme.colorScheme
+    val darkTheme = colorScheme.surface.luminance() < 0.5f
+    // SukiSU Ultra 4.1.x 配色：普通按钮 secondaryContainer 80% + onSurface(深色70% / 浅色90%)；
+    // 更新按钮 tertiaryContainer 60% + onTertiaryContainer 80%
+    val containerColor = if (isUpdate) {
+        colorScheme.tertiaryContainer.copy(alpha = 0.6f)
+    } else {
+        colorScheme.secondaryContainer.copy(alpha = 0.8f)
+    }
+    val contentTint = if (isUpdate) {
+        colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+    } else {
+        colorScheme.onSurface.copy(alpha = if (darkTheme) 0.7f else 0.9f)
+    }
+    Surface(
+        modifier = modifier
+            .padding(vertical = 5.dp)
+            .size(width = 52.dp, height = 32.dp)
+            .clip(ButtonDefaults.filledTonalShape)
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+        color = if (enabled) containerColor else colors.disabledContainerColor,
+        contentColor = if (enabled) contentTint else colors.disabledContentColor,
+    ) {'''
+if old_full in s:
+    s = s.replace(old_full, new_full, 1)
+elif 'isUpdate: Boolean = false' not in s:
+    sys.exit('ModuleActionButton schema miss')
+if 'import androidx.compose.ui.graphics.luminance' not in s:
+    old_imp = 'import androidx.compose.ui.draw.clip\n'
+    if old_imp not in s:
+        sys.exit('ModuleActionButton import anchor miss')
+    s = s.replace(old_imp, old_imp + 'import androidx.compose.ui.graphics.luminance\n', 1)
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v171 ksud keep module.prop + pending version + ultra button colors ok')
