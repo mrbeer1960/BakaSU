@@ -44818,3 +44818,44 @@ elif 'MaterialTheme.colorScheme.primaryContainer' not in s:
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v165 module update status + action button theme color ok')
+import sys
+# ===== v166. 更新/新装文案去括号（更新：%s / 新装：%s，英文 Update: %s / New: %s）；
+#              按钮 contentColor 改回原色（onSecondaryContainer），只保留 primaryContainer 底色 =====
+
+p = 'common/src/main/res/values/strings.xml'
+s = open(p, encoding='utf-8').read()
+pairs = [
+    ('<string name="module_update_available">(Update: %s)</string>', '<string name="module_update_available">Update: %s</string>'),
+    ('<string name="module_newly_installed">(New: %s)</string>', '<string name="module_newly_installed">New: %s</string>'),
+]
+for old, new in pairs:
+    if old in s:
+        s = s.replace(old, new, 1)
+    elif new not in s:
+        sys.exit('values strings parens miss: ' + old)
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'common/src/main/res/values-zh-rCN/strings.xml'
+s = open(p, encoding='utf-8').read()
+pairs = [
+    ('<string name="module_update_available">（更新：%s）</string>', '<string name="module_update_available">更新：%s</string>'),
+    ('<string name="module_newly_installed">（新装：%s）</string>', '<string name="module_newly_installed">新装：%s</string>'),
+]
+for old, new in pairs:
+    if old in s:
+        s = s.replace(old, new, 1)
+    elif new not in s:
+        sys.exit('zh strings parens miss: ' + old)
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionButton.kt'
+s = open(p, encoding='utf-8').read()
+old = '''        contentColor = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else colors.disabledContentColor,'''
+new = '''        contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif new not in s:
+    sys.exit('action button contentColor revert miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v166 no parens + button contentColor revert ok')
