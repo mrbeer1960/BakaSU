@@ -44929,3 +44929,30 @@ elif 'disabledCheckedThumbColor' not in s:
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v168 switch check icon follows thumb color ok')
+import sys
+# ===== v169. 关闭（叉）图标改回原样（固定 surfaceBright），只有勾在禁用时跟随 thumb 背景色 =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt'
+s = open(p, encoding='utf-8').read()
+
+old = '''                                Icon(
+                                    imageVector = Icons.TwoTone.Close,
+                                    contentDescription = null,
+                                    tint = if (switchEnabled) MaterialTheme.colorScheme.surfaceBright else switchColors.disabledUncheckedThumbColor,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                )'''
+new = '''                                Icon(
+                                    imageVector = Icons.TwoTone.Close,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.surfaceBright,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                )'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'switchColors.disabledUncheckedThumbColor' in s:
+    sys.exit('close icon revert: unexpected state')
+elif new not in s:
+    sys.exit('close icon revert miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v169 close icon back to original ok')
