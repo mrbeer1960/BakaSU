@@ -45339,3 +45339,47 @@ elif new not in s:
     sys.exit('ModuleActionButton primary tint miss')
 open(p, 'w', encoding='utf-8').write(s)
 print('v174 action button content = primary ok')
+import sys
+# ===== v175. 模块卡片四个按钮图标 TwoTone → Outlined 线框（执行 PlayArrow / WebUI Wysiwyg 保持原形状 / 更新 Download / 卸载 Delete、撤销 Refresh） =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt'
+s = open(p, encoding='utf-8').read()
+
+pairs = [
+    ('import androidx.compose.material.icons.automirrored.twotone.Wysiwyg',
+     'import androidx.compose.material.icons.automirrored.outlined.Wysiwyg'),
+    ('import androidx.compose.material.icons.twotone.Delete',
+     'import androidx.compose.material.icons.outlined.Delete'),
+    ('import androidx.compose.material.icons.twotone.Download',
+     'import androidx.compose.material.icons.outlined.Download'),
+    ('import androidx.compose.material.icons.twotone.PlayArrow',
+     'import androidx.compose.material.icons.outlined.PlayArrow'),
+    ('import androidx.compose.material.icons.twotone.Refresh',
+     'import androidx.compose.material.icons.outlined.Refresh'),
+]
+for old, new in pairs:
+    if old in s:
+        s = s.replace(old, new, 1)
+    elif new not in s:
+        sys.exit('import miss: ' + old)
+
+uses = [
+    ('Icon(Icons.TwoTone.PlayArrow, contentDescription = stringResource(R.string.action))',
+     'Icon(Icons.Outlined.PlayArrow, contentDescription = stringResource(R.string.action))'),
+    ('Icon(Icons.AutoMirrored.TwoTone.Wysiwyg, contentDescription = stringResource(R.string.open))',
+     'Icon(Icons.AutoMirrored.Outlined.Wysiwyg, contentDescription = stringResource(R.string.open))'),
+    ('Icon(Icons.TwoTone.Download, contentDescription = stringResource(R.string.module_update))',
+     'Icon(Icons.Outlined.Download, contentDescription = stringResource(R.string.module_update))'),
+    ('Icon(Icons.TwoTone.Refresh, contentDescription = stringResource(R.string.restore), modifier = Modifier.rotate(180f))',
+     'Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.restore), modifier = Modifier.rotate(180f))'),
+    ('Icon(Icons.TwoTone.Delete, contentDescription = stringResource(R.string.uninstall))',
+     'Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.uninstall))'),
+]
+for old, new in uses:
+    if old in s:
+        s = s.replace(old, new, 1)
+    elif new not in s:
+        sys.exit('usage miss: ' + old)
+
+open(p, 'w', encoding='utf-8').write(s)
+print('v175 module action icons outlined ok')
