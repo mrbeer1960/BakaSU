@@ -45303,3 +45303,19 @@ s = s.replace('import androidx.compose.ui.graphics.luminance\n', '', 1)
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v172 installer.sh keep module.prop + nova button colors ok')
+import sys
+# ===== v173. 主页「工作中」卡片：勾右边的两行文字（工作模式/工作中+标签、超级用户/内核模块/系统模块行）整体左移 0.5dp，
+#              勾不动 → contentSpacing 10.dp -> 9.5.dp =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt'
+s = open(p, encoding='utf-8').read()
+old = '''                iconSize = 24.dp,
+                contentSpacing = 10.dp,'''
+new = '''                iconSize = 24.dp,
+                contentSpacing = 9.5.dp,'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'contentSpacing = 9.5.dp' not in s:
+    sys.exit('HomePage contentSpacing 9.5 miss')
+open(p, 'w', encoding='utf-8').write(s)
+print('v173 home status card text shift -0.5dp ok')
