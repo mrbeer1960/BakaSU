@@ -44684,3 +44684,137 @@ elif new_catch not in k:
     sys.exit('flashModule catch miss')
 open(p2, 'w', encoding='utf-8').write(k)
 print('v164 flash title / io / catch ok')
+import sys
+# ===== v165. 模块卡片：版本行下方新增「（更新：x）/（新装：x）」（主题色、整串原样）；
+#              ModuleUpdateMetadata 存原始 version；执行/WebUI/更新/卸载按钮底色改 primaryContainer（跟随主题色） =====
+
+p = 'common/src/main/java/org/bakasu/bakasu/domain/model/ModuleUpdateMetadata.kt'
+s = open(p, encoding='utf-8').read()
+old = '''data class ModuleUpdateMetadata(
+    val zipUrl: String,
+    val version: String,
+    val changelog: String,
+    val versionCode: Int = 0,
+)'''
+new = '''data class ModuleUpdateMetadata(
+    val zipUrl: String,
+    val version: String,
+    val changelog: String,
+    val versionCode: Int = 0,
+    val rawVersion: String = version,
+)'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'val rawVersion: String = version' not in s:
+    sys.exit('metadata rawVersion miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'common/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
+s = open(p, encoding='utf-8').read()
+old = '''                    versionCode = onlineVersionCode,
+                )'''
+new = '''                    versionCode = onlineVersionCode,
+                    rawVersion = json.optString("version"),
+                )'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'rawVersion = json.optString("version")' not in s:
+    sys.exit('repository rawVersion miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt'
+s = open(p, encoding='utf-8').read()
+old = '''                    Text(
+                        text = "$moduleVersion: ${module.version}",
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
+                        fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
+                        textDecoration = textDecoration,
+                    )
+
+                    Text(
+                        text = "$moduleAuthor: ${module.author}",'''
+new = '''                    Text(
+                        text = "$moduleVersion: ${module.version}",
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
+                        fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
+                        textDecoration = textDecoration,
+                    )
+
+                    val moduleUpdateInfo = module.moduleUpdate
+                    val updateStatusText = if (moduleUpdateInfo != null) {
+                        stringResource(
+                            R.string.module_update_available,
+                            moduleUpdateInfo.rawVersion.ifEmpty { moduleUpdateInfo.version },
+                        )
+                    } else if (module.update) {
+                        stringResource(R.string.module_newly_installed, module.version)
+                    } else {
+                        null
+                    }
+                    if (updateStatusText != null) {
+                        Text(
+                            text = updateStatusText,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
+                            fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
+                            textDecoration = textDecoration,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    Text(
+                        text = "$moduleAuthor: ${module.author}",'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'module_update_available' not in s:
+    sys.exit('ModulePage update status text miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'common/src/main/res/values/strings.xml'
+s = open(p, encoding='utf-8').read()
+old = '''    <string name="module_version">Version</string>
+    <string name="module_author">Author</string>'''
+new = '''    <string name="module_version">Version</string>
+    <string name="module_author">Author</string>
+    <string name="module_update_available">(Update: %s)</string>
+    <string name="module_newly_installed">(New: %s)</string>'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'name="module_update_available"' not in s:
+    sys.exit('values strings miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'common/src/main/res/values-zh-rCN/strings.xml'
+s = open(p, encoding='utf-8').read()
+old = '''    <string name="module_version">版本</string>
+    <string name="module_author">作者</string>'''
+new = '''    <string name="module_version">版本</string>
+    <string name="module_author">作者</string>
+    <string name="module_update_available">（更新：%s）</string>
+    <string name="module_newly_installed">（新装：%s）</string>'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'name="module_update_available"' not in s:
+    sys.exit('zh strings miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionButton.kt'
+s = open(p, encoding='utf-8').read()
+if 'import androidx.compose.material3.MaterialTheme' not in s:
+    old_imp = 'import androidx.compose.material3.ButtonDefaults\n'
+    if old_imp not in s:
+        sys.exit('action button import miss')
+    s = s.replace(old_imp, old_imp + 'import androidx.compose.material3.MaterialTheme\n', 1)
+old_c = '''        color = if (enabled) colors.containerColor else colors.disabledContainerColor,
+        contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,'''
+new_c = '''        color = if (enabled) MaterialTheme.colorScheme.primaryContainer else colors.disabledContainerColor,
+        contentColor = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else colors.disabledContentColor,'''
+if old_c in s:
+    s = s.replace(old_c, new_c, 1)
+elif 'MaterialTheme.colorScheme.primaryContainer' not in s:
+    sys.exit('action button color miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v165 module update status + action button theme color ok')
