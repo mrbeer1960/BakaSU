@@ -830,11 +830,17 @@ fn install_module_to_system(zip: &str) -> Result<String> {
     let module_dir = Path::new(MODULE_DIR).join(module_id);
     // A metamodule doing its own hot install may have moved the marker into the live dir
     std::fs::remove_file(module_dir.join(defs::HOT_INSTALL_MARKER)).ok();
+    // 已安装过的模块更新时先不覆盖 live 的 module.prop（版本仍显示旧版）；
+    // 重启时 handle_updated_modules 会把整个 modules_update/<id> 一起换进来。
+    // 首次安装照旧写入 module.prop，让模块立刻出现在模块列表里。
+    let already_installed = module_dir.join("module.prop").exists();
     ensure_dir_exists(&module_dir)?;
-    copy(
-        updated_dir.join("module.prop"),
-        module_dir.join("module.prop"),
-    )?;
+    if !already_installed {
+        copy(
+            updated_dir.join("module.prop"),
+            module_dir.join("module.prop"),
+        )?;
+    }
     ensure_file_exists(module_dir.join(UPDATE_FILE_NAME))?;
 
     // Create symlink for metamodule
