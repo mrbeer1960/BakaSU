@@ -44956,3 +44956,28 @@ elif new not in s:
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v169 close icon back to original ok')
+import sys
+# ===== v170. 勾在禁用时改用 disabledCheckedTrackColor（轨道灰，不是 thumb 白圆）；
+#              按钮 contentColor 改回 onPrimaryContainer（v165 方案，跟主题色，深浅主题都不灰） =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt'
+s = open(p, encoding='utf-8').read()
+old = '''                                    tint = if (switchEnabled) MaterialTheme.colorScheme.primary else switchColors.disabledCheckedThumbColor,'''
+new = '''                                    tint = if (switchEnabled) MaterialTheme.colorScheme.primary else switchColors.disabledCheckedTrackColor,'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif new not in s:
+    sys.exit('switch track tint miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionButton.kt'
+s = open(p, encoding='utf-8').read()
+old = '''        contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,'''
+new = '''        contentColor = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else colors.disabledContentColor,'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif new not in s:
+    sys.exit('action button contentColor miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v170 check->track color + button onPrimaryContainer ok')
