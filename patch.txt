@@ -44876,3 +44876,56 @@ for old, new in pairs:
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v167 colon align ok')
+import sys
+# ===== v168. 模块卡片开关的勾跟随背景色：启用时 Check=primary（原样），
+#              禁用（新装中/切换中）时勾改用 SwitchDefaults.colors().disabledCheckedThumbColor（= thumb 背景色）；
+#              叉同理用 disabledUncheckedThumbColor =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt'
+s = open(p, encoding='utf-8').read()
+
+old = '''                        thumbContent = {
+                            if (isEnabled) {
+                                Icon(
+                                    imageVector = Icons.TwoTone.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.TwoTone.Close,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.surfaceBright,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                )
+                            }
+                        },'''
+
+new = '''                        thumbContent = {
+                            val switchEnabled = !module.update && !isChangingEnabled
+                            val switchColors = SwitchDefaults.colors()
+                            if (isEnabled) {
+                                Icon(
+                                    imageVector = Icons.TwoTone.Check,
+                                    contentDescription = null,
+                                    tint = if (switchEnabled) MaterialTheme.colorScheme.primary else switchColors.disabledCheckedThumbColor,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.TwoTone.Close,
+                                    contentDescription = null,
+                                    tint = if (switchEnabled) MaterialTheme.colorScheme.surfaceBright else switchColors.disabledUncheckedThumbColor,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                )
+                            }
+                        },'''
+
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'disabledCheckedThumbColor' not in s:
+    sys.exit('switch thumb tint follow miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v168 switch check icon follows thumb color ok')
