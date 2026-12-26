@@ -44859,3 +44859,20 @@ elif new not in s:
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v166 no parens + button contentColor revert ok')
+import sys
+# ===== v167. 更新/新装 中文文案改半角冒号+空格（更新: %s / 新装: %s），与「版本: x」数字严格对齐 =====
+
+p = 'common/src/main/res/values-zh-rCN/strings.xml'
+s = open(p, encoding='utf-8').read()
+pairs = [
+    ('<string name="module_update_available">更新：%s</string>', '<string name="module_update_available">更新: %s</string>'),
+    ('<string name="module_newly_installed">新装：%s</string>', '<string name="module_newly_installed">新装: %s</string>'),
+]
+for old, new in pairs:
+    if old in s:
+        s = s.replace(old, new, 1)
+    elif new not in s:
+        sys.exit('zh colon align miss: ' + old)
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v167 colon align ok')
