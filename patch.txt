@@ -45403,3 +45403,32 @@ elif new not in s:
     sys.exit('ModuleActionButton onSecondaryContainer revert miss')
 open(p, 'w', encoding='utf-8').write(s)
 print('v176 action button content = onSecondaryContainer ok')
+import sys
+# ===== v177. 去掉「更新: x」那行（update.json 的 version 不准不完整），只在已刷未重启时显示「新装: x」 =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt'
+s = open(p, encoding='utf-8').read()
+old = '''                    val moduleUpdateInfo = module.moduleUpdate
+                    val updateStatusText = if (moduleUpdateInfo != null) {
+                        stringResource(
+                            R.string.module_update_available,
+                            moduleUpdateInfo.rawVersion.ifEmpty { moduleUpdateInfo.version },
+                        )
+                    } else if (module.update) {
+                        stringResource(R.string.module_newly_installed, module.pendingVersion ?: module.version)
+                    } else {
+                        null
+                    }'''
+new = '''                    val updateStatusText = if (module.update) {
+                        stringResource(R.string.module_newly_installed, module.pendingVersion ?: module.version)
+                    } else {
+                        null
+                    }'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'module_newly_installed, module.pendingVersion ?: module.version' not in s:
+    sys.exit('ModulePage update status block miss')
+elif 'moduleUpdateInfo' in s:
+    sys.exit('ModulePage update status block unexpected state')
+open(p, 'w', encoding='utf-8').write(s)
+print('v177 remove update-version line, keep newly-installed line ok')
