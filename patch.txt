@@ -45432,3 +45432,36 @@ elif 'moduleUpdateInfo' in s:
     sys.exit('ModulePage update status block unexpected state')
 open(p, 'w', encoding='utf-8').write(s)
 print('v177 remove update-version line, keep newly-installed line ok')
+import sys
+# ===== v178. ① 执行按钮图标 Outlined.PlayArrow → Outlined.Terminal（Material Symbols terminal）
+#              ② 主页「工作中」卡片 contentSpacing 9.5dp → 9.0dp（勾右边两行文字再左移 0.5dp，勾不动） =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt'
+s = open(p, encoding='utf-8').read()
+old_imp = 'import androidx.compose.material.icons.outlined.PlayArrow'
+new_imp = 'import androidx.compose.material.icons.outlined.Terminal'
+if old_imp in s:
+    s = s.replace(old_imp, new_imp, 1)
+elif new_imp not in s:
+    sys.exit('Terminal import miss')
+old_use = 'Icon(Icons.Outlined.PlayArrow, contentDescription = stringResource(R.string.action))'
+new_use = 'Icon(Icons.Outlined.Terminal, contentDescription = stringResource(R.string.action))'
+if old_use in s:
+    s = s.replace(old_use, new_use, 1)
+elif new_use not in s:
+    sys.exit('Terminal usage miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt'
+s = open(p, encoding='utf-8').read()
+old = '''                iconSize = 24.dp,
+                contentSpacing = 9.5.dp,'''
+new = '''                iconSize = 24.dp,
+                contentSpacing = 9.dp,'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'contentSpacing = 9.dp,' not in s:
+    sys.exit('HomePage contentSpacing 9dp miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v178 Terminal icon + home status card spacing 9dp ok')
