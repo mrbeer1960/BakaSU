@@ -45733,3 +45733,94 @@ elif new not in s:
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v181 scoped icon tint + Filled.Layers ok')
+import sys, os
+# ===== v182. (1) 恢复全局默认灰：撤销 v181 的 LocalSettingsIconTint 分页限制（SettingsBaseWidget 默认回到 onSurfaceVariant）
+#              (2) 主页 Zygisk 实现图标 -> Icons.Filled.Vaccines（对齐 KernelSU Next 的 zygisk 图标，实心） =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/settings/SettingsBaseWidget.kt'
+s = open(p, encoding='utf-8').read()
+line = 'val LocalSettingsIconTint = compositionLocalOf<Color?> { null }\n'
+if line in s:
+    s = s.replace(line, '', 1)
+old = 'LocalSettingsIconTint.current ?: baseContentColor'
+if old in s:
+    s = s.replace(old, 'MaterialTheme.colorScheme.onSurfaceVariant', 1)
+elif 'MaterialTheme.colorScheme.onSurfaceVariant' not in s:
+    sys.exit('v182 SettingsBaseWidget restore miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/SettingsPage.kt'
+s = open(p, encoding='utf-8').read()
+imp = 'import org.bakasu.bakasu.ui.component.settings.LocalSettingsIconTint\n'
+if imp in s:
+    s = s.replace(imp, '', 1)
+old = '''@Composable
+fun SettingsPage(bottomPadding: Dp) {
+    CompositionLocalProvider(
+        LocalSettingsIconTint provides MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        SettingsPageContent(bottomPadding)
+    }
+}
+
+@Composable
+private fun SettingsPageContent(bottomPadding: Dp) {'''
+new = '''@Composable
+fun SettingsPage(bottomPadding: Dp) {'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'SettingsPageContent(bottomPadding)' not in s and 'fun SettingsPage(bottomPadding: Dp) {' in s:
+    pass
+else:
+    sys.exit('v182 SettingsPage unwrap miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt'
+s = open(p, encoding='utf-8').read()
+for line in ['import androidx.compose.runtime.CompositionLocalProvider\n',
+             'import org.bakasu.bakasu.ui.component.settings.LocalSettingsIconTint\n']:
+    if line in s:
+        s = s.replace(line, '', 1)
+old = '''@Composable
+fun HomePage(
+    bottomPadding: Dp,
+) {
+    CompositionLocalProvider(
+        LocalSettingsIconTint provides MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        HomePageContent(bottomPadding)
+    }
+}
+
+@Composable
+private fun HomePageContent(
+    bottomPadding: Dp,
+) {'''
+new = '''@Composable
+fun HomePage(
+    bottomPadding: Dp,
+) {'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'HomePageContent(bottomPadding)' in s:
+    sys.exit('v182 HomePage unwrap miss')
+old_imp = 'import androidx.compose.material.icons.filled.Layers\n'
+new_imp = 'import androidx.compose.material.icons.filled.Layers\nimport androidx.compose.material.icons.filled.Vaccines\n'
+if 'import androidx.compose.material.icons.filled.Vaccines' not in s:
+    if old_imp in s:
+        s = s.replace(old_imp, new_imp, 1)
+    else:
+        sys.exit('v182 Vaccines import miss')
+old_use = 'icon = ImageVector.vectorResource(R.drawable.ic_ms_vaccines).takeIf { showHomeCardIcons },'
+new_use = 'icon = Icons.Filled.Vaccines.takeIf { showHomeCardIcons },'
+if old_use in s:
+    s = s.replace(old_use, new_use, 1)
+elif new_use not in s:
+    sys.exit('v182 Vaccines usage miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+f = 'common/src/main/res/drawable/ic_ms_vaccines.xml'
+if os.path.exists(f):
+    os.remove(f)
+
+print('v182 global gray restored + Filled.Vaccines ok')
