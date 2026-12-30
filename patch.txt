@@ -46047,3 +46047,58 @@ if os.path.exists(f):
     os.remove(f)
 
 print('v187 Outlined.Cloud + AutoAwesomeMotion ok')
+import sys
+# ===== v188. (1) 主题设置页 ThemeSettingsScreen 套 LocalSettingsIconTint(onSurfaceVariant)：列表图标按本页灰色填色
+#              (2) 主页 管理器版本 图标 AutoAwesomeMotion -> SettingsSuggest（KernelSU Next 元模块状态图标），颜色仍本页灰 =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/themeSettings/ThemeSettings.kt'
+s = open(p, encoding='utf-8').read()
+old = 'import androidx.compose.runtime.Composable\n'
+new = 'import androidx.compose.runtime.Composable\nimport androidx.compose.runtime.CompositionLocalProvider\n'
+if 'import androidx.compose.runtime.CompositionLocalProvider' not in s:
+    if old in s:
+        s = s.replace(old, new, 1)
+    else:
+        sys.exit('v188 ThemeSettings CLP import miss')
+old = 'import org.bakasu.bakasu.ui.component.settings.SegmentedColumn\n'
+new = 'import org.bakasu.bakasu.ui.component.settings.LocalSettingsIconTint\n' + old
+if 'import org.bakasu.bakasu.ui.component.settings.LocalSettingsIconTint' not in s:
+    if old in s:
+        s = s.replace(old, new, 1)
+    else:
+        sys.exit('v188 ThemeSettings tint import miss')
+old = '''@Composable
+fun ThemeSettingsScreen(
+    settingsViewModel: SettingsViewModel,
+) {'''
+new = '''@Composable
+fun ThemeSettingsScreen(
+    settingsViewModel: SettingsViewModel,
+) {
+    CompositionLocalProvider(
+        LocalSettingsIconTint provides MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        ThemeSettingsScreenContent(settingsViewModel)
+    }
+}
+
+@Composable
+private fun ThemeSettingsScreenContent(
+    settingsViewModel: SettingsViewModel,
+) {'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'private fun ThemeSettingsScreenContent(' not in s:
+    sys.exit('v188 ThemeSettings wrap miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt'
+s = open(p, encoding='utf-8').read()
+s2 = s.replace('import androidx.compose.material.icons.filled.AutoAwesomeMotion',
+               'import androidx.compose.material.icons.filled.SettingsSuggest')
+s2 = s2.replace('Icons.Filled.AutoAwesomeMotion', 'Icons.Filled.SettingsSuggest')
+if s2 == s or 'AutoAwesomeMotion' in s2:
+    sys.exit('v188 SettingsSuggest miss')
+open(p, 'w', encoding='utf-8').write(s2)
+
+print('v188 theme settings tint + SettingsSuggest ok')
