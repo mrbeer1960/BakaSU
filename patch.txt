@@ -45582,3 +45582,41 @@ open(dd + '/ic_ms_vaccines.xml', 'w', encoding='utf-8').write(tpl % 'm320-60-80-
 open(dd + '/ic_ms_sell.xml', 'w', encoding='utf-8').write(tpl % 'M856-390 570-104q-12 12-27 18t-30 6q-15 0-30-6t-27-18L103-457q-11-11-17-25.5T80-513v-287q0-33 23.5-56.5T160-880h287q16 0 31 6.5t26 17.5l352 353q12 12 17.5 27t5.5 30q0 15-5.5 29.5T856-390ZM513-160l286-286-353-354H160v286l353 354ZM260-640q25 0 42.5-17.5T320-700q0-25-17.5-42.5T260-760q-25 0-42.5 17.5T200-700q0 25 17.5 42.5T260-640Zm220 160Z')
 
 print('v179 icon gray + vaccines/layers/sell/layersclear ok')
+import sys
+# ===== v180. 顶栏左上两个图标（超级用户访问日志 / 模块仓库云）显式填 onSurfaceVariant 灰 =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/SuperUserPage.kt'
+s = open(p, encoding='utf-8').read()
+old = '''                            Icon(
+                                imageVector = Icons.AutoMirrored.TwoTone.Article,
+                                contentDescription = stringResource(R.string.sulog),
+                            )'''
+new = '''                            Icon(
+                                imageVector = Icons.AutoMirrored.TwoTone.Article,
+                                contentDescription = stringResource(R.string.sulog),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'tint = MaterialTheme.colorScheme.onSurfaceVariant,\n                            )\n                        }\n                    },\n                    dropdownContent' not in s:
+    sys.exit('v180 SuperUser log icon tint miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt'
+s = open(p, encoding='utf-8').read()
+old = '''                            Icon(
+                                imageVector = Icons.TwoTone.Cloud,
+                                contentDescription = stringResource(id = R.string.module_repo),
+                            )'''
+new = '''                            Icon(
+                                imageVector = Icons.TwoTone.Cloud,
+                                contentDescription = stringResource(id = R.string.module_repo),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'tint = MaterialTheme.colorScheme.onSurfaceVariant,\n                            )\n                        }\n                    },\n                    dropdownContent' not in s:
+    sys.exit('v180 Module cloud icon tint miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v180 top-left log/cloud icons tint onSurfaceVariant ok')
