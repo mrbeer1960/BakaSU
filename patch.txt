@@ -45942,3 +45942,21 @@ elif 'iconColor = MaterialTheme.colorScheme.primary' in s and 'Vaccines' in s:
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v184 unglobal gray + scoped LocalSettingsIconTint + zygisk gray ok')
+import sys, re
+# ===== v185. 设置页 + 主页信息行图标 TwoTone -> Filled（对齐 kowsu Material 的 Icons.Filled.* 实心图标；颜色不变仍 onSurfaceVariant 灰） =====
+
+for fn in ['mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt',
+           'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/SettingsPage.kt']:
+    p = fn
+    s = open(p, encoding='utf-8').read()
+    n1 = s.count('Icons.TwoTone.') + s.count('Icons.AutoMirrored.TwoTone.')
+    s = s.replace('Icons.AutoMirrored.TwoTone.', 'Icons.AutoMirrored.Filled.')
+    s = s.replace('Icons.TwoTone.', 'Icons.Filled.')
+    s = s.replace('import androidx.compose.material.icons.twotone.', 'import androidx.compose.material.icons.filled.')
+    s = s.replace('import androidx.compose.material.icons.automirrored.twotone.', 'import androidx.compose.material.icons.automirrored.filled.')
+    if 'TwoTone' in s:
+        sys.exit('v185 leftover TwoTone in ' + fn)
+    open(p, 'w', encoding='utf-8').write(s)
+    print(fn.split('/')[-1], 'converted', n1)
+
+print('v185 TwoTone -> Filled ok')
