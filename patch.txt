@@ -46254,3 +46254,58 @@ if 'import androidx.compose.material3.MaterialTheme' not in s:
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v192 import fixes ok')
+import sys
+# ===== v193. 手表连接 / 关于 / 动态管理器 / 安装页 图标适配 TwoTone -> Filled（颜色默认 onSurface）
+#              留原样不填：安装页「刷写 AnyKernel3」(FileUpload) 与箭头 ExpandMore；动态管理器「当前配置」(第一个 Security) =====
+
+base = 'mobile/src/main/java/org/bakasu/bakasu/ui/'
+
+def conv_all(rel):
+    p = base + rel
+    s = open(p, encoding='utf-8').read()
+    s2 = s.replace('Icons.TwoTone.', 'Icons.Filled.')
+    s2 = s2.replace('Icons.AutoMirrored.TwoTone.', 'Icons.AutoMirrored.Filled.')
+    s2 = s2.replace('import androidx.compose.material.icons.twotone.', 'import androidx.compose.material.icons.filled.')
+    s2 = s2.replace('import androidx.compose.material.icons.automirrored.twotone.', 'import androidx.compose.material.icons.automirrored.filled.')
+    if 'TwoTone' in s2 or 'twotone' in s2:
+        sys.exit('v193 leftover TwoTone: ' + rel)
+    open(p, 'w', encoding='utf-8').write(s2)
+
+# 手表连接
+conv_all('companion/WearBridgeSetupActivity.kt')
+# 关于
+conv_all('screen/about/About.kt')
+
+# 动态管理器：第一个 Security 保留 TwoTone，其余（第二个 Security、Edit、Delete）-> Filled
+p = base + 'screen/DynamicManagerScreen.kt'
+s = open(p, encoding='utf-8').read()
+tok = 'icon = Icons.TwoTone.Security,'
+if s.count(tok) != 2:
+    sys.exit('v193 DynamicManager Security count != 2')
+i1 = s.find(tok)
+i2 = s.find(tok, i1 + 1)
+s = s[:i2] + 'icon = Icons.Filled.Security,' + s[i2 + len(tok):]
+s = s.replace('Icons.TwoTone.Edit', 'Icons.Filled.Edit').replace('Icons.TwoTone.Delete', 'Icons.Filled.Delete')
+s = s.replace('import androidx.compose.material.icons.twotone.Edit', 'import androidx.compose.material.icons.filled.Edit')
+s = s.replace('import androidx.compose.material.icons.twotone.Delete', 'import androidx.compose.material.icons.filled.Delete')
+if 'import androidx.compose.material.icons.filled.Security' not in s:
+    s = s.replace('import androidx.compose.material.icons.twotone.Security', 'import androidx.compose.material.icons.twotone.Security\nimport androidx.compose.material.icons.filled.Security', 1)
+if 'Icons.TwoTone.Security' not in s or 'Icons.TwoTone.Edit' in s or 'Icons.TwoTone.Delete' in s:
+    sys.exit('v193 DynamicManager edit miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+# 安装页：Settings/AutoFixHigh/FileOpen -> Filled；FileUpload、ExpandMore 保留 TwoTone
+p = base + 'screen/Install.kt'
+s = open(p, encoding='utf-8').read()
+s = s.replace('Icons.TwoTone.Settings', 'Icons.Filled.Settings')
+s = s.replace('Icons.TwoTone.AutoFixHigh', 'Icons.Filled.AutoFixHigh')
+s = s.replace('Icons.TwoTone.FileOpen', 'Icons.Filled.FileOpen')
+for old, new in [('import androidx.compose.material.icons.twotone.Settings', 'import androidx.compose.material.icons.filled.Settings'),
+                 ('import androidx.compose.material.icons.twotone.AutoFixHigh', 'import androidx.compose.material.icons.filled.AutoFixHigh'),
+                 ('import androidx.compose.material.icons.twotone.FileOpen', 'import androidx.compose.material.icons.filled.FileOpen')]:
+    s = s.replace(old, new)
+if 'Icons.TwoTone.Settings' in s or 'Icons.TwoTone.AutoFixHigh' in s or 'Icons.TwoTone.FileOpen' in s:
+    sys.exit('v193 Install edit miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v193 wear/about/dynamic/install icons ok')
