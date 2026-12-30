@@ -45960,3 +45960,44 @@ for fn in ['mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt',
     print(fn.split('/')[-1], 'converted', n1)
 
 print('v185 TwoTone -> Filled ok')
+import sys
+# ===== v186. (1) 超级用户页左上日志图标 -> AutoMirrored.Filled.Article + onSurfaceVariant（与设置页新图标一致）
+#              (2) 系统模块页左上云图标去掉 tint
+#              (3) 其他页保存(软盘)图标 TwoTone.Save -> Filled.Save（kowsu 同款） =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/SuperUserPage.kt'
+s = open(p, encoding='utf-8').read()
+s2 = s.replace('import androidx.compose.material.icons.automirrored.twotone.Article',
+               'import androidx.compose.material.icons.automirrored.filled.Article')
+s2 = s2.replace('Icons.AutoMirrored.TwoTone.Article', 'Icons.AutoMirrored.Filled.Article')
+if s2 == s or 'TwoTone.Article' in s2:
+    sys.exit('v186 SuperUser Article miss')
+open(p, 'w', encoding='utf-8').write(s2)
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt'
+s = open(p, encoding='utf-8').read()
+old = '''                                imageVector = Icons.TwoTone.Cloud,
+                                contentDescription = stringResource(id = R.string.module_repo),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+'''
+new = '''                                imageVector = Icons.TwoTone.Cloud,
+                                contentDescription = stringResource(id = R.string.module_repo),
+'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'imageVector = Icons.TwoTone.Cloud' not in s:
+    sys.exit('v186 cloud anchor miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+for p in ['mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt',
+          'mobile/src/main/java/org/bakasu/bakasu/ui/component/ModuleActionOutput.kt',
+          'mobile/src/main/java/org/bakasu/bakasu/ui/screen/TemplateEditor.kt',
+          'mobile/src/main/java/org/bakasu/bakasu/ui/screen/susfs/subpages/SuSFSConfigStatusTab.kt']:
+    s = open(p, encoding='utf-8').read()
+    s2 = s.replace('import androidx.compose.material.icons.twotone.Save', 'import androidx.compose.material.icons.filled.Save')
+    s2 = s2.replace('Icons.TwoTone.Save', 'Icons.Filled.Save')
+    if s2 == s or 'TwoTone.Save' in s2:
+        sys.exit('v186 Save miss: ' + p)
+    open(p, 'w', encoding='utf-8').write(s2)
+
+print('v186 sulog Filled + cloud untint + Save Filled ok')
