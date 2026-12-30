@@ -45824,3 +45824,24 @@ if os.path.exists(f):
     os.remove(f)
 
 print('v182 global gray restored + Filled.Vaccines ok')
+import sys
+# ===== v183. 主页 Zygisk 实现图标填色 = MaterialTheme.colorScheme.primary（对齐 KernelSU Next 的 zygisk 图标 primary） =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt'
+s = open(p, encoding='utf-8').read()
+old = '''            SettingsBaseWidget(
+                icon = Icons.Filled.Vaccines.takeIf { showHomeCardIcons },
+                iconPlaceholder = false,
+                title = stringResource(R.string.home_zygisk_implement),'''
+new = '''            SettingsBaseWidget(
+                icon = Icons.Filled.Vaccines.takeIf { showHomeCardIcons },
+                iconColor = MaterialTheme.colorScheme.primary,
+                iconPlaceholder = false,
+                title = stringResource(R.string.home_zygisk_implement),'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'icon = Icons.Filled.Vaccines.takeIf { showHomeCardIcons },\n                iconColor = MaterialTheme.colorScheme.primary,' not in s:
+    sys.exit('v183 zygisk primary tint miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v183 zygisk primary tint ok')
