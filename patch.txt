@@ -46001,3 +46001,49 @@ for p in ['mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen
     open(p, 'w', encoding='utf-8').write(s2)
 
 print('v186 sulog Filled + cloud untint + Save Filled ok')
+import sys, os
+# ===== v187. (1) 系统模块云图标 TwoTone.Cloud -> Outlined.Cloud（同 kowsu，无 tint）
+#              (2) 管理器版本图标 -> KernelSU Next 同款 Icons.Filled.AutoAwesomeMotion，颜色走本页默认 onSurfaceVariant 灰；删 ic_ms_sell.xml =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt'
+s = open(p, encoding='utf-8').read()
+old = 'import androidx.compose.material.icons.twotone.Cloud'
+new = 'import androidx.compose.material.icons.outlined.Cloud'
+if old in s:
+    s = s.replace(old, new, 1)
+elif new not in s:
+    sys.exit('v187 Cloud import miss')
+old = 'imageVector = Icons.TwoTone.Cloud,'
+new = 'imageVector = Icons.Outlined.Cloud,'
+if old in s:
+    s = s.replace(old, new, 1)
+elif new not in s:
+    sys.exit('v187 Cloud usage miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt'
+s = open(p, encoding='utf-8').read()
+old = 'import androidx.compose.material.icons.filled.Layers\n'
+new = 'import androidx.compose.material.icons.filled.AutoAwesomeMotion\n' + old
+if 'import androidx.compose.material.icons.filled.AutoAwesomeMotion' not in s:
+    if old in s:
+        s = s.replace(old, new, 1)
+    else:
+        sys.exit('v187 AAM import anchor miss')
+old = 'icon = ImageVector.vectorResource(R.drawable.ic_ms_sell).takeIf { showHomeCardIcons },'
+new = 'icon = Icons.Filled.AutoAwesomeMotion.takeIf { showHomeCardIcons },'
+if old in s:
+    s = s.replace(old, new, 1)
+elif new not in s:
+    sys.exit('v187 manager version icon miss')
+for line in ['import androidx.compose.ui.graphics.vector.ImageVector\n',
+             'import androidx.compose.ui.res.vectorResource\n']:
+    if line in s:
+        s = s.replace(line, '', 1)
+open(p, 'w', encoding='utf-8').write(s)
+
+f = 'common/src/main/res/drawable/ic_ms_sell.xml'
+if os.path.exists(f):
+    os.remove(f)
+
+print('v187 Outlined.Cloud + AutoAwesomeMotion ok')
