@@ -46132,3 +46132,101 @@ elif 'imageVector = Icons.AutoMirrored.Filled.Article,\n                        
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v190 icon tint onSurfaceVariant -> onSurface ok')
+import sys, os
+# ===== v191. (1) 主题设置页图标 TwoTone -> Filled（参考 kowsu ColorPalette 的实心图标）
+#              (2) 保存(幻灯片)图标统一切换为 Material Symbols Outlined save 矢量（ic_ms_save.xml），顶栏保存图标 tint=onSurface =====
+
+base = 'mobile/src/main/java/org/bakasu/bakasu/ui/'
+
+# 1) themeSettings folder TwoTone -> Filled
+for rel in ['screen/themeSettings/ThemeSettings.kt',
+            'screen/themeSettings/crop/BackgroundCropActivity.kt',
+            'screen/themeSettings/component/ThemeSettingsDialogs.kt']:
+    p = base + rel
+    s = open(p, encoding='utf-8').read()
+    s2 = s.replace('Icons.TwoTone.', 'Icons.Filled.')
+    s2 = s2.replace('import androidx.compose.material.icons.twotone.', 'import androidx.compose.material.icons.filled.')
+    if 'TwoTone' in s2 or 'twotone' in s2:
+        sys.exit('v191 theme TwoTone leftover: ' + rel)
+    if s2 == s:
+        sys.exit('v191 theme no change: ' + rel)
+    open(p, 'w', encoding='utf-8').write(s2)
+
+# 2) ic_ms_save.xml
+dd = 'common/src/main/res/drawable'
+if not os.path.isdir(dd):
+    os.makedirs(dd)
+tpl = '''<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <group android:translateY="960">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="%s" />
+    </group>
+</vector>
+'''
+open(dd + '/ic_ms_save.xml', 'w', encoding='utf-8').write(tpl % 'M840-680v480q0 33-23.5 56.5T760-120H200q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h480l160 160Zm-80 34L646-760H200v560h560v-446ZM565-275q35-35 35-85t-35-85q-35-35-85-35t-85 35q-35 35-35 85t35 85q35 35 85 35t85-35ZM240-560h360v-160H240v160Zm-40-86v446-560 114Z')
+
+def add_imports(s):
+    if 'import androidx.compose.ui.res.vectorResource' not in s:
+        anchor = 'import androidx.compose.ui.Modifier\n'
+        ins = 'import androidx.compose.ui.graphics.vector.ImageVector\nimport androidx.compose.ui.res.vectorResource\n'
+        if anchor in s:
+            s = s.replace(anchor, ins + anchor, 1)
+        elif 'import androidx.compose.ui.' in s:
+            i = s.index('import androidx.compose.ui.')
+            s = s[:i] + ins + s[i:]
+        else:
+            sys.exit('import anchor miss')
+    return s
+
+# 3) Save icons -> vector
+edits = [
+ ('component/FlashOutputScreen.kt',
+  'actions = { TopBarIconPill(onClick = onSave) { Icon(Icons.Filled.Save, stringResource(R.string.save_log)) } },',
+  'actions = { TopBarIconPill(onClick = onSave) { Icon(ImageVector.vectorResource(R.drawable.ic_ms_save), stringResource(R.string.save_log), tint = MaterialTheme.colorScheme.onSurface) } },'),
+ ('component/ModuleActionOutput.kt',
+  '''                Icon(
+                    imageVector = Icons.Filled.Save,
+                    contentDescription = stringResource(id = R.string.save_log),
+                )''',
+  '''                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_save),
+                    contentDescription = stringResource(id = R.string.save_log),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )'''),
+ ('screen/TemplateEditor.kt',
+  '''                Icon(
+                    imageVector = Icons.Filled.Save,
+                    contentDescription = stringResource(id = R.string.app_profile_template_save),
+                )''',
+  '''                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_save),
+                    contentDescription = stringResource(id = R.string.app_profile_template_save),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )'''),
+ ('screen/susfs/subpages/SuSFSConfigStatusTab.kt',
+  'icon = Icons.Filled.Save,',
+  'icon = ImageVector.vectorResource(R.drawable.ic_ms_save),'),
+ ('screen/main/SettingsPage.kt',
+  'icon = Icons.Filled.Save,',
+  'icon = ImageVector.vectorResource(R.drawable.ic_ms_save),'),
+]
+for rel, old, new in edits:
+    p = base + rel
+    s = open(p, encoding='utf-8').read()
+    if old not in s:
+        sys.exit('v191 save anchor miss: ' + rel)
+    cnt = s.count(old)
+    s = s.replace(old, new)
+    s = add_imports(s)
+    if 'Icons.Filled.Save' in s:
+        sys.exit('v191 save leftover: ' + rel)
+    open(p, 'w', encoding='utf-8').write(s)
+    print(rel, 'replaced', cnt)
+
+print('v191 theme Filled + save vector ok')
