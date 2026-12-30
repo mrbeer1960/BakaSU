@@ -46309,3 +46309,31 @@ if 'Icons.TwoTone.Settings' in s or 'Icons.TwoTone.AutoFixHigh' in s or 'Icons.T
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v193 wear/about/dynamic/install icons ok')
+import sys
+# ===== v194. 不填色 = 只保留边框去掉内部填色：安装页 FileUpload 与动态管理器「当前配置」Security -> Outlined 版 =====
+
+base = 'mobile/src/main/java/org/bakasu/bakasu/ui/'
+
+p = base + 'screen/Install.kt'
+s = open(p, encoding='utf-8').read()
+s2 = s.replace('import androidx.compose.material.icons.twotone.FileUpload', 'import androidx.compose.material.icons.outlined.FileUpload')
+s2 = s2.replace('Icons.TwoTone.FileUpload', 'Icons.Outlined.FileUpload')
+if s2 == s or 'TwoTone.FileUpload' in s2:
+    sys.exit('v194 Install FileUpload miss')
+open(p, 'w', encoding='utf-8').write(s2)
+
+p = base + 'screen/DynamicManagerScreen.kt'
+s = open(p, encoding='utf-8').read()
+tok = 'icon = Icons.TwoTone.Security,'
+if s.count(tok) != 1:
+    sys.exit('v194 DynamicManager first Security count != 1')
+s = s.replace(tok, 'icon = Icons.Outlined.Security,', 1)
+if 'import androidx.compose.material.icons.twotone.Security' not in s:
+    sys.exit('v194 DynamicManager twotone.Security import missing')
+s = s.replace('import androidx.compose.material.icons.twotone.Security',
+              'import androidx.compose.material.icons.outlined.Security', 1)
+if 'Icons.TwoTone.Security' in s or 'TwoTone.Security' in s:
+    sys.exit('v194 DynamicManager Security leftover')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v194 untinted -> Outlined (border only) ok')
