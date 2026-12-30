@@ -45620,3 +45620,116 @@ elif 'tint = MaterialTheme.colorScheme.onSurfaceVariant,\n                      
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v180 top-left log/cloud icons tint onSurfaceVariant ok')
+import sys
+# ===== v181. (1) 撤销全局默认灰：SettingsBaseWidget 默认回到 baseContentColor，新增 LocalSettingsIconTint；
+#              仅 SettingsPage 与 HomePage 两个页面通过 provider 提供 onSurfaceVariant 灰
+#              (2) 主页 元模块实现 图标 Outlined.Layers -> Filled.Layers =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/settings/SettingsBaseWidget.kt'
+s = open(p, encoding='utf-8').read()
+old = 'val LocalSegmentedItemShape = compositionLocalOf<Shape> { RoundedCornerShape(16.dp) }\n'
+new = old + 'val LocalSettingsIconTint = compositionLocalOf<Color?> { null }\n'
+if 'LocalSettingsIconTint' not in s:
+    if old in s:
+        s = s.replace(old, new, 1)
+    else:
+        sys.exit('v181 LocalSettingsIconTint anchor miss')
+old = '''    val resolvedIconColor = iconColor
+        ?: if (containerColor != null || selected || contentColor != null) {
+            baseContentColor
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }'''
+new = '''    val resolvedIconColor = iconColor
+        ?: if (containerColor != null || selected || contentColor != null) {
+            baseContentColor
+        } else {
+            LocalSettingsIconTint.current ?: baseContentColor
+        }'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'LocalSettingsIconTint.current ?: baseContentColor' not in s:
+    sys.exit('v181 resolvedIconColor miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/SettingsPage.kt'
+s = open(p, encoding='utf-8').read()
+imp = 'import org.bakasu.bakasu.ui.component.settings.SegmentedColumn\n'
+if 'import org.bakasu.bakasu.ui.component.settings.LocalSettingsIconTint' not in s:
+    if imp in s:
+        s = s.replace(imp, 'import org.bakasu.bakasu.ui.component.settings.LocalSettingsIconTint\n' + imp, 1)
+    else:
+        sys.exit('v181 SettingsPage import anchor miss')
+old = '''@Composable
+fun SettingsPage(bottomPadding: Dp) {'''
+new = '''@Composable
+fun SettingsPage(bottomPadding: Dp) {
+    CompositionLocalProvider(
+        LocalSettingsIconTint provides MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        SettingsPageContent(bottomPadding)
+    }
+}
+
+@Composable
+private fun SettingsPageContent(bottomPadding: Dp) {'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'private fun SettingsPageContent(bottomPadding: Dp) {' not in s:
+    sys.exit('v181 SettingsPage wrap miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt'
+s = open(p, encoding='utf-8').read()
+old = 'import androidx.compose.runtime.Composable\n'
+new = 'import androidx.compose.runtime.Composable\nimport androidx.compose.runtime.CompositionLocalProvider\n'
+if 'import androidx.compose.runtime.CompositionLocalProvider' not in s:
+    if old in s:
+        s = s.replace(old, new, 1)
+    else:
+        sys.exit('v181 HomePage CLP import miss')
+old = 'import org.bakasu.bakasu.ui.component.settings.SettingsBaseWidget\n'
+new = 'import org.bakasu.bakasu.ui.component.settings.LocalSettingsIconTint\n' + old
+if 'import org.bakasu.bakasu.ui.component.settings.LocalSettingsIconTint' not in s:
+    if old in s:
+        s = s.replace(old, new, 1)
+    else:
+        sys.exit('v181 HomePage tint import miss')
+old = '''@Composable
+fun HomePage(
+    bottomPadding: Dp,
+) {'''
+new = '''@Composable
+fun HomePage(
+    bottomPadding: Dp,
+) {
+    CompositionLocalProvider(
+        LocalSettingsIconTint provides MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        HomePageContent(bottomPadding)
+    }
+}
+
+@Composable
+private fun HomePageContent(
+    bottomPadding: Dp,
+) {'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif 'private fun HomePageContent(' not in s:
+    sys.exit('v181 HomePage wrap miss')
+old = 'import androidx.compose.material.icons.outlined.Layers\n'
+new = 'import androidx.compose.material.icons.filled.Layers\n'
+if old in s:
+    s = s.replace(old, new, 1)
+elif new not in s:
+    sys.exit('v181 Layers import miss')
+old = 'icon = Icons.Outlined.Layers.takeIf { showHomeCardIcons },'
+new = 'icon = Icons.Filled.Layers.takeIf { showHomeCardIcons },'
+if old in s:
+    s = s.replace(old, new, 1)
+elif new not in s:
+    sys.exit('v181 Layers filled usage miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v181 scoped icon tint + Filled.Layers ok')
