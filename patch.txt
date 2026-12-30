@@ -46337,3 +46337,53 @@ if 'Icons.TwoTone.Security' in s or 'TwoTone.Security' in s:
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v194 untinted -> Outlined (border only) ok')
+import sys, os
+# ===== v195. (1) 安装页「刷写 AnyKernel3」：恢复 TwoTone.FileUpload 原轮廓（仅去掉内部 .3 填充那瓣，原生 path 不变）
+#              (2) 动态管理器「清除动态管理器」垃圾桶 Delete -> Outlined.Delete（只留边框） =====
+
+base = 'mobile/src/main/java/org/bakasu/bakasu/ui/'
+
+dd = 'common/src/main/res/drawable'
+if not os.path.isdir(dd):
+    os.makedirs(dd)
+open(dd + '/ic_file_upload_outline.xml', 'w', encoding='utf-8').write('''<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M5,10h4v6h6v-6h4l-7,-7L5,10z M13,8v6h-2V8H9.83L12,5.83L14.17,8H13z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M5,18h14v2H5z" />
+</vector>
+''')
+
+p = base + 'screen/Install.kt'
+s = open(p, encoding='utf-8').read()
+s = s.replace('import androidx.compose.material.icons.outlined.FileUpload\n', '')
+if 'import androidx.compose.ui.res.vectorResource' not in s:
+    anchor = 'import androidx.compose.material3.Button\n'
+    if anchor not in s:
+        sys.exit('v195 Install anchor miss')
+    s = s.replace(anchor, 'import androidx.compose.ui.graphics.vector.ImageVector\nimport androidx.compose.ui.res.vectorResource\n' + anchor, 1)
+old = 'icon = Icons.Outlined.FileUpload,'
+new = 'icon = ImageVector.vectorResource(R.drawable.ic_file_upload_outline),'
+if old not in s:
+    sys.exit('v195 Install FileUpload usage miss')
+s = s.replace(old, new, 1)
+if 'Icons.Outlined.FileUpload' in s:
+    sys.exit('v195 Install FileUpload leftover')
+open(p, 'w', encoding='utf-8').write(s)
+
+p = base + 'screen/DynamicManagerScreen.kt'
+s = open(p, encoding='utf-8').read()
+s = s.replace('import androidx.compose.material.icons.filled.Delete', 'import androidx.compose.material.icons.outlined.Delete')
+s = s.replace('icon = Icons.Filled.Delete,', 'icon = Icons.Outlined.Delete,')
+if 'Icons.Filled.Delete' in s or 'import androidx.compose.material.icons.outlined.Delete' not in s:
+    sys.exit('v195 DynamicManager Delete miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v195 FileUpload border-only + Delete outlined ok')
