@@ -46230,3 +46230,27 @@ for rel, old, new in edits:
     print(rel, 'replaced', cnt)
 
 print('v191 theme Filled + save vector ok')
+import sys
+# ===== v192. 修复 v191 编译错误：重复的 ImageVector import；TemplateEditor 缺 MaterialTheme import =====
+
+base = 'mobile/src/main/java/org/bakasu/bakasu/ui/'
+for rel in ['component/FlashOutputScreen.kt', 'screen/main/SettingsPage.kt']:
+    p = base + rel
+    s = open(p, encoding='utf-8').read()
+    line = 'import androidx.compose.ui.graphics.vector.ImageVector\n'
+    if s.count(line) == 2:
+        s = s.replace(line, '', 1)
+    if s.count(line) != 1:
+        sys.exit('v192 ImageVector dedupe miss: ' + rel)
+    open(p, 'w', encoding='utf-8').write(s)
+
+p = base + 'screen/TemplateEditor.kt'
+s = open(p, encoding='utf-8').read()
+if 'import androidx.compose.material3.MaterialTheme' not in s:
+    anchor = 'import androidx.compose.material3.Scaffold\n'
+    if anchor not in s:
+        sys.exit('v192 TemplateEditor anchor miss')
+    s = s.replace(anchor, 'import androidx.compose.material3.MaterialTheme\n' + anchor, 1)
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v192 import fixes ok')
