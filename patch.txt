@@ -46643,3 +46643,42 @@ s = s.replace('tint = MaterialTheme.colorScheme.onSurfaceVariant,', 'tint = Mate
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v199 template page + remaining top bar/arrow icons ok')
+import sys, os
+# ===== v200. 主页 SusFS 版本(susfs状态) 图标 -> Material Symbols Outlined「home_repair_service」矢量 =====
+dd = 'common/src/main/res/drawable'
+if not os.path.isdir(dd):
+    os.makedirs(dd)
+open(dd + '/ic_ms_home_repair_service.xml', 'w', encoding='utf-8').write('''<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <group android:translateY="960">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M480,-400ZM80,-160v-400q0,-33 23.5,-56.5T160,-640h120v-80q0,-33 23.5,-56.5T360,-800h240q33,0 56.5,23.5T680,-720v80h120q33,0 56.5,23.5T880,-560v400H80Zm240,-200v40h-80v-40h-80v120h640v-120h-80v40h-80v-40H320ZM160,-560v120h80v-40h80v40h320v-40h80v40h80v-120H160Zm200,-80h240v-80H360v80Z" />
+    </group>
+</vector>
+''')
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt'
+s = open(p, encoding='utf-8').read()
+if 'import androidx.compose.ui.res.vectorResource' not in s:
+    anchor = 'import androidx.compose.ui.Modifier\n'
+    if anchor not in s:
+        sys.exit('v200 import anchor miss')
+    s = s.replace(anchor, 'import androidx.compose.ui.graphics.vector.ImageVector\nimport androidx.compose.ui.res.vectorResource\n' + anchor, 1)
+old = '''            SettingsBaseWidget(
+                icon = Icons.Filled.Settings.takeIf { showHomeCardIcons },
+                iconPlaceholder = false,
+                title = stringResource(R.string.home_susfs_version),'''
+new = '''            SettingsBaseWidget(
+                icon = ImageVector.vectorResource(R.drawable.ic_ms_home_repair_service).takeIf { showHomeCardIcons },
+                iconPlaceholder = false,
+                title = stringResource(R.string.home_susfs_version),'''
+if old not in s:
+    sys.exit('v200 susfs row miss')
+s = s.replace(old, new, 1)
+open(p, 'w', encoding='utf-8').write(s)
+print('v200 susfs status icon home_repair_service ok')
