@@ -47798,3 +47798,41 @@ new='''        rawLogText.contains("Failed to install module script") -> stringR
 s=must(s,old,new,'extra failure branches')
 open(p,'w',encoding='utf-8').write(s)
 print('v214 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v215 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/Flash.kt'
+s=open(p,encoding='utf-8').read()
+
+s=must(s,'''    var resultCode by rememberSaveable { mutableStateOf(0) }''',
+'''    var resultCode by rememberSaveable { mutableStateOf(0) }
+    var rawLog by rememberSaveable { mutableStateOf("") }''','rawLog state')
+
+# onStdout: always accumulate rawLog (state) before filtering
+old='''                logContent.append(it).append("\\n")
+                if (!hide) {'''
+new='''                logContent.append(it).append("\\n")
+                rawLog += "$it\\n"
+                if (!hide) {'''
+cnt=s.count(old)
+if cnt!=2: sys.exit('v215 miss: onStdout rawLog count=%d' % cnt)
+s=s.replace(old,new)
+
+# onStderr: also accumulate rawLog for error detection
+old='''            }, onStderr = {
+                logContent.append(it).append("\\n")
+            })'''
+new='''            }, onStderr = {
+                logContent.append(it).append("\\n")
+                rawLog += "$it\\n"
+            })'''
+cnt=s.count(old)
+if cnt!=2: sys.exit('v215 miss: onStderr count=%d' % cnt)
+s=s.replace(old,new)
+
+s=must(s,'''    val rawLogText = logContent.toString()''','''    val rawLogText = rawLog''','rawLogText source')
+open(p,'w',encoding='utf-8').write(s)
+print('v215 ok')
