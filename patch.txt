@@ -47984,3 +47984,86 @@ s=must(s,'''                    val updateStatusText = if (module.update) {
                     }''','ModulePage hide fresh install label')
 open(p,'w',encoding='utf-8').write(s)
 print('v216 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v217 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+# strings extra metamodule script errors
+zh='common/src/main/res/values-zh-rCN/strings.xml'
+s=open(zh,encoding='utf-8').read()
+s=must(s,'    <string name="module_flash_failed_extract">系统模块刷写失败（解压失败）</string>',
+'''    <string name="module_flash_failed_extract">系统模块刷写失败（解压失败）</string>
+    <string name="module_flash_failed_metainstall_read">系统模块刷写失败（元模块安装脚本读取失败）</string>
+    <string name="module_flash_failed_metamount_script">系统模块刷写失败（元模块挂载脚本执行失败）</string>
+    <string name="module_flash_failed_metauninstall_script">系统模块刷写失败（元模块卸载脚本执行失败）</string>
+    <string name="module_flash_failed_metasymlink">系统模块刷写失败（元模块链接操作失败）</string>''','zh meta errors')
+open(zh,'w',encoding='utf-8').write(s)
+
+en='common/src/main/res/values/strings.xml'
+s=open(en,encoding='utf-8').read()
+s=must(s,'    <string name="module_flash_failed_extract">System module install failed (failed to extract module files)</string>',
+'''    <string name="module_flash_failed_extract">System module install failed (failed to extract module files)</string>
+    <string name="module_flash_failed_metainstall_read">System module install failed (failed to read metamodule install script)</string>
+    <string name="module_flash_failed_metamount_script">System module install failed (metamodule mount script failed)</string>
+    <string name="module_flash_failed_metauninstall_script">System module install failed (metamodule uninstall script failed)</string>
+    <string name="module_flash_failed_metasymlink">System module install failed (metamodule symlink failed)</string>''','en meta errors')
+open(en,'w',encoding='utf-8').write(s)
+
+# Flash.kt
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/Flash.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'    var rawLog by rememberSaveable { mutableStateOf("") }',
+'    var cardRawText by rememberSaveable { mutableStateOf("") }','cardRawText state')
+if s.count('                rawLog += "$it\\n"\n') != 4:
+    sys.exit('v217 miss: rawLog appends count=%d' % s.count('                rawLog += "$it\\n"\n'))
+s=s.replace('                rawLog += "$it\\n"\n','')
+s=must(s,'''    LaunchedEffect(flashUiState.flashingStatus) {
+        if (flashUiState.flashingStatus == FlashingStatus.FLASHING) return@LaunchedEffect
+
+        viewModel.dispatch(ModuleUiAction.MarkNeedRefresh)
+        viewModel.dispatch(ModuleUiAction.Refresh())
+    }''','''    LaunchedEffect(flashUiState.flashingStatus, resultCode) {
+        if (flashUiState.flashingStatus == FlashingStatus.FLASHING) return@LaunchedEffect
+
+        viewModel.dispatch(ModuleUiAction.MarkNeedRefresh)
+        viewModel.dispatch(ModuleUiAction.Refresh())
+        if (flashIt is FlashIt.FlashModule || flashIt is FlashIt.FlashModules || flashIt is FlashIt.FlashModuleUpdate) {
+            delay(300)
+            cardRawText = logContent.toString()
+        }
+    }''','delayed snapshot effect')
+s=must(s,'    val rawLogText = rawLog','    val rawLogText = cardRawText.ifEmpty { logContent.toString() }','rawLogText source')
+s=must(s,'''        rawLogText.contains("failed to extract", ignoreCase = true) -> stringResource(R.string.module_flash_failed_extract)
+        else -> stringResource(R.string.module_flash_failed_code, resultCode)''','''        rawLogText.contains("failed to extract", ignoreCase = true) -> stringResource(R.string.module_flash_failed_extract)
+        rawLogText.contains("metamodule metainstall.sh") -> stringResource(R.string.module_flash_failed_metainstall_read)
+        rawLogText.contains("Metamodule mount script failed") -> stringResource(R.string.module_flash_failed_metamount_script)
+        rawLogText.contains("Metamodule metauninstall.sh failed") -> stringResource(R.string.module_flash_failed_metauninstall_script)
+        rawLogText.contains("Failed to remove old symlink") ||
+            rawLogText.contains("Failed to remove old directory") ||
+            rawLogText.contains("Failed to create symlink") ||
+            rawLogText.contains("Failed to remove metamodule symlink") -> stringResource(R.string.module_flash_failed_metasymlink)
+        else -> stringResource(R.string.module_flash_failed_code, resultCode)''','extra meta branches')
+open(p,'w',encoding='utf-8').write(s)
+
+# FlashOutputScreen: single line card title, no shrink
+p='mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'import androidx.compose.ui.text.font.FontWeight\n','import androidx.compose.ui.text.font.FontWeight\nimport androidx.compose.ui.text.style.TextOverflow\n','import TextOverflow')
+s=must(s,'''            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = accent,
+            )''','''            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = accent,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )''','single line title')
+open(p,'w',encoding='utf-8').write(s)
+print('v217 ok')
