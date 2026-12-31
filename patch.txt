@@ -46501,3 +46501,37 @@ edit('component/SearchBar.kt', [
 ])
 
 print('v197 top bar action icons Filled + onSurface ok')
+import sys, os, re
+# ===== v198. 剩余所有 TwoTone 图标全部适配为 Filled（含 AutoMirrored）；去掉重复 import =====
+
+roots = ['mobile/src/main/java', 'common/src/main/java']
+changed = 0
+for root in roots:
+    for dp, _, fs in os.walk(root):
+        for fn in fs:
+            if not fn.endswith('.kt'):
+                continue
+            p = os.path.join(dp, fn)
+            s = open(p, encoding='utf-8').read()
+            if 'TwoTone' not in s and 'twotone' not in s:
+                continue
+            s2 = s.replace('Icons.AutoMirrored.TwoTone.', 'Icons.AutoMirrored.Filled.')
+            s2 = s2.replace('Icons.TwoTone.', 'Icons.Filled.')
+            s2 = s2.replace('import androidx.compose.material.icons.twotone.', 'import androidx.compose.material.icons.filled.')
+            s2 = s2.replace('import androidx.compose.material.icons.automirrored.twotone.', 'import androidx.compose.material.icons.automirrored.filled.')
+            # 去重完全相同的 import 行
+            out = []
+            seen = set()
+            for line in s2.split('\n'):
+                if line.startswith('import ') and line in seen:
+                    continue
+                if line.startswith('import '):
+                    seen.add(line)
+                out.append(line)
+            s2 = '\n'.join(out)
+            if 'TwoTone' in s2 or 'twotone' in s2:
+                sys.exit('v198 leftover in ' + p)
+            if s2 != s:
+                open(p, 'w', encoding='utf-8').write(s2)
+                changed += 1
+print('v198 converted files:', changed)
