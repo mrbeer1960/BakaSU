@@ -48067,3 +48067,67 @@ s=must(s,'''            Text(
             )''','single line title')
 open(p,'w',encoding='utf-8').write(s)
 print('v217 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v218 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+# 1) KsuCli: let libsu output callbacks drain before the temporary root shell is closed
+p='common/src/main/java/org/bakasu/bakasu/data/shell/KsuCli.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''        return withNewRootShell {
+            newJob().add(cmd).to(stdoutCallback, stderrCallback).exec()
+        }''','''        return withNewRootShell {
+            val result = newJob().add(cmd).to(stdoutCallback, stderrCallback).exec()
+            // libsu closes this shell when the block returns; the output gobblers may still be
+            // draining the pipe. ksud prints its final error lines right before exiting, so give
+            // them a moment to reach the callbacks before the stream is closed.
+            try {
+                Thread.sleep(300)
+            } catch (_: InterruptedException) {
+            }
+            result
+        }''','flashWithIO drain wait')
+open(p,'w',encoding='utf-8').write(s)
+
+# 2) Flash.kt: also match the box lines as fallback
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/Flash.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''        rawLogText.contains("Metamodule installation blocked") -> stringResource(R.string.module_flash_failed_metamodule_blocked)
+        rawLogText.contains("Cannot install multiple metamodules") -> stringResource(R.string.metamodule_flash_failed_exists)''','''        rawLogText.contains("Metamodule installation blocked") ||
+            rawLogText.contains("A metamodule with custom installer is active") ||
+            rawLogText.contains("\\u274c Installation Blocked") -> stringResource(R.string.module_flash_failed_metamodule_blocked)
+        rawLogText.contains("Cannot install multiple metamodules") ||
+            rawLogText.contains("A metamodule is already installed") ||
+            rawLogText.contains("\\u274c Installation Failed") -> stringResource(R.string.metamodule_flash_failed_exists)''','box line fallbacks')
+open(p,'w',encoding='utf-8').write(s)
+
+# 3) KpmPage: publish KPM progress on main thread, guard against late publishes overwriting final state
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''            val sb = StringBuilder()
+            fun publish(text: String) {
+                kpmRun = kpmRun?.copy(output = text)
+            }''','''            val sb = StringBuilder()
+            var finished = false
+            fun publish(text: String) {
+                scope.launch {
+                    if (!finished) kpmRun = kpmRun?.copy(output = text)
+                }
+            }''','Kpm publish main thread')
+s=must(s,'''            kpmRun = kpmRun?.copy(output = result.first, status = if (result.second) FlashingStatus.FAILED else FlashingStatus.SUCCESS)''','''            finished = true
+            kpmRun = kpmRun?.copy(output = result.first, status = if (result.second) FlashingStatus.FAILED else FlashingStatus.SUCCESS)''','Kpm finished flag')
+open(p,'w',encoding='utf-8').write(s)
+
+# 4) reset cardRawText when entering FLASHING
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/Flash.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,"""    LaunchedEffect(flashUiState.flashingStatus, resultCode) {
+        if (flashUiState.flashingStatus == FlashingStatus.FLASHING) return@LaunchedEffect""","""    LaunchedEffect(flashUiState.flashingStatus, resultCode) {
+        if (flashUiState.flashingStatus == FlashingStatus.FLASHING) {
+            cardRawText = ""
+            return@LaunchedEffect
+        }""",'flash reset cardRawText')
+open(p,'w',encoding='utf-8').write(s)
+print('v218 ok')
