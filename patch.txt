@@ -46387,3 +46387,15 @@ if 'Icons.Filled.Delete' in s or 'import androidx.compose.material.icons.outline
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v195 FileUpload border-only + Delete outlined ok')
+import sys
+# ===== v196. 主页「工作中」状态卡：勾右侧内容整体左移 0.5dp（contentSpacing 9.dp -> 8.5.dp） =====
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/HomePage.kt'
+s = open(p, encoding='utf-8').read()
+old = 'contentSpacing = 9.dp,'
+new = 'contentSpacing = 8.5.dp,'
+if s.count(old) == 1:
+    s = s.replace(old, new, 1)
+elif 'contentSpacing = 8.5.dp,' not in s:
+    sys.exit('v196 contentSpacing 8.5dp miss')
+open(p, 'w', encoding='utf-8').write(s)
+print('v196 home status card content -0.5dp ok')
