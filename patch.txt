@@ -46399,3 +46399,105 @@ elif 'contentSpacing = 8.5.dp,' not in s:
     sys.exit('v196 contentSpacing 8.5dp miss')
 open(p, 'w', encoding='utf-8').write(s)
 print('v196 home status card content -0.5dp ok')
+import sys
+# ===== v197. 顶栏动作图标适配：TwoTone/Outlined -> Filled，tint onSurface =====
+base = 'mobile/src/main/java/org/bakasu/bakasu/ui/'
+
+def edit(rel, pairs):
+    p = base + rel
+    s = open(p, encoding='utf-8').read()
+    for old, new in pairs:
+        if old not in s:
+            sys.exit('v197 miss in ' + rel + ': ' + old[:60])
+        s = s.replace(old, new, 1)
+    open(p, 'w', encoding='utf-8').write(s)
+
+# 1) 主页 重启 图标 tint onSurface
+edit('screen/main/HomePage.kt', [(
+'''                            Icon(
+                                imageVector = Icons.Filled.PowerSettingsNew,
+                                contentDescription = stringResource(id = R.string.reboot),
+                            )''',
+'''                            Icon(
+                                imageVector = Icons.Filled.PowerSettingsNew,
+                                contentDescription = stringResource(id = R.string.reboot),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )''')])
+
+# 2) KPM 页 修补内核 扳手：Outlined.Build -> Filled.Build + tint
+edit('screen/kpm/KpmPage.kt', [
+ ('import androidx.compose.material.icons.outlined.Build', 'import androidx.compose.material.icons.filled.Build'),
+ ('Icon(Icons.Outlined.Build, "修补内核")',
+  'Icon(Icons.Filled.Build, "修补内核", tint = MaterialTheme.colorScheme.onSurface)'),
+])
+
+# 3) 模块仓库：Sort + Settings
+edit('screen/moduleRepo/ModuleRepo.kt', [
+ ('import androidx.compose.material.icons.automirrored.twotone.Sort', 'import androidx.compose.material.icons.automirrored.filled.Sort'),
+ ('''                                Icon(
+                                    imageVector = Icons.AutoMirrored.TwoTone.Sort,
+                                    contentDescription = stringResource(R.string.repo_sort),
+                                )''',
+  '''                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                                    contentDescription = stringResource(R.string.repo_sort),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )'''),
+ ('import androidx.compose.material.icons.twotone.Settings', 'import androidx.compose.material.icons.filled.Settings'),
+ ('Icon(Icons.TwoTone.Settings, contentDescription = stringResource(R.string.repo_manage))',
+  'Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.repo_manage), tint = MaterialTheme.colorScheme.onSurface)'),
+])
+
+# 4) 超级用户 更多 MoreVert
+edit('screen/main/SuperUserPage.kt', [
+ ('import androidx.compose.material.icons.twotone.MoreVert', 'import androidx.compose.material.icons.filled.MoreVert'),
+ ('''                            Icon(
+                                imageVector = Icons.TwoTone.MoreVert,
+                                contentDescription = stringResource(id = R.string.settings),
+                            )''',
+  '''                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = stringResource(id = R.string.settings),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )'''),
+])
+
+# 5) 系统模块 更多 MoreVert
+edit('screen/main/ModulePage.kt', [
+ ('import androidx.compose.material.icons.twotone.MoreVert', 'import androidx.compose.material.icons.filled.MoreVert'),
+ ('''                            Icon(
+                                imageVector = Icons.TwoTone.MoreVert,
+                                contentDescription = stringResource(id = R.string.settings),
+                            )''',
+  '''                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = stringResource(id = R.string.settings),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )'''),
+])
+
+# 6) 搜索图标（顶栏搜索 pill + 搜索框前置）
+edit('component/SearchBar.kt', [
+ ('import androidx.compose.material.icons.twotone.Search', 'import androidx.compose.material.icons.filled.Search'),
+ ('''                    Icon(
+                        imageVector = Icons.TwoTone.Search,
+                        contentDescription = searchBarPlaceholder,
+                    )''',
+  '''                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = searchBarPlaceholder,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )'''),
+ ('''                    Icon(
+                        Icons.TwoTone.Search,
+                        contentDescription = null,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )''',
+  '''                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = null,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )'''),
+])
+
+print('v197 top bar action icons Filled + onSurface ok')
