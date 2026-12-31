@@ -46682,3 +46682,26 @@ if old not in s:
 s = s.replace(old, new, 1)
 open(p, 'w', encoding='utf-8').write(s)
 print('v200 susfs status icon home_repair_service ok')
+import sys
+# ===== v201. 确认安装弹窗：去掉「图标+确认安装」标题行；内容上移顶掉原标题位置；模块类型文案「模块」->「系统模块」 =====
+
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/InstallConfirmationDialog.kt'
+s = open(p, encoding='utf-8').read()
+a = s.find('            title = {\n')
+b = s.find('            text = {', a if a >= 0 else 0)
+if a < 0 or b < 0 or b <= a:
+    sys.exit('v201 title block not found')
+s = s[:a] + s[b:]
+open(p, 'w', encoding='utf-8').write(s)
+
+p = 'common/src/main/res/values-zh-rCN/strings.xml'
+s = open(p, encoding='utf-8').read()
+old = '<string name="module_package">模块</string>'
+new = '<string name="module_package">系统模块</string>'
+if old in s:
+    s = s.replace(old, new, 1)
+elif new not in s:
+    sys.exit('v201 module_package string miss')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v201 dialog title removed + label 系统模块 ok')
