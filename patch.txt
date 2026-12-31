@@ -47453,3 +47453,68 @@ s=must(s,'    val log = if (run.output.isEmpty()) run.output else "$installingLi
 '''    val log = if (run.output.isEmpty()) run.output else "$installingLine\\n\\n" + BAKASU_BANNER + "\\n" + run.output''','KPM log line')
 open(p,'w',encoding='utf-8').write(s)
 print('v209 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v210 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+# KpmFlashUi: always render title + banner (even while output empty)
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmFlashUi.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'    val log = if (run.output.isEmpty()) run.output else "$installingLine\\n\\n" + BAKASU_BANNER + "\\n" + run.output',
+'''    val log = "$installingLine\\n\\n" + BAKASU_BANNER + "\\n" + run.output''','overlay always prefix')
+open(p,'w',encoding='utf-8').write(s)
+
+# KpmPage: stream embed steps via onStep, stream load result per module
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+a=s.index('    fun startKpmFlash(')
+b=s.index('    fun clearPending(')
+new='''    fun startKpmFlash(isEmbed: Boolean, uris: List<Uri>, paths: List<String>, names: List<String>) {
+        scope.launch {
+            kpmRun = KpmFlashRun(isEmbed, names, "", FlashingStatus.FLASHING)
+            val sb = StringBuilder()
+            fun publish(text: String) {
+                kpmRun = kpmRun?.copy(output = text)
+            }
+            val result = withContext(Dispatchers.IO) {
+                var bad = false
+                var finalText = ""
+                if (isEmbed) {
+                    val r = try {
+                        KpmEmbed.embedMultiple(context, uris) { msg ->
+                            sb.append(msg).append("\\n")
+                            publish(sb.toString().trim())
+                        }
+                    } catch (t: Throwable) {
+                        "失败: ${t.message}"
+                    }
+                    finalText = r.trim()
+                    bad = r.contains("失败") || r.contains("Error", true) || r.contains("rror", true)
+                    paths.forEach { runCatching { File(it).delete() } }
+                } else {
+                    for ((idx, p) in paths.withIndex()) {
+                        val r = try {
+                            KpmBridge.load(p).ifBlank { "ok" }
+                        } catch (t: Throwable) {
+                            "第 ${idx + 1} 个加载失败: ${t.message}"
+                        }
+                        sb.append(r).append("\\n")
+                        publish(sb.toString().trim())
+                        if (r.contains("失败") || r.contains("Error", true) || r.contains("rror", true)) bad = true
+                        runCatching { File(p).delete() }
+                    }
+                    finalText = sb.toString().trim()
+                }
+                finalText to bad
+            }
+            kpmRun = kpmRun?.copy(output = result.first, status = if (result.second) FlashingStatus.FAILED else FlashingStatus.SUCCESS)
+            refresh++
+        }
+    }
+
+'''
+s=s[:a]+new+s[b:]
+open(p,'w',encoding='utf-8').write(s)
+print('v210 ok')
