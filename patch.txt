@@ -48210,3 +48210,28 @@ for old,new in epairs:
     s=must(s,old,new,'en '+old)
 open(en,'w',encoding='utf-8').write(s)
 print('v219 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v220 miss: ' + tag)
+    return s.replace(old, new, 1)
+zh='common/src/main/res/values-zh-rCN/strings.xml'
+s=open(zh,encoding='utf-8').read()
+restore=[
+('系统模块刷写完成（预初始化失效）','系统模块刷写完成（预初始化未生效）'),
+('系统模块刷写失败（系统未启动）','系统模块刷写失败（系统尚未启动完成）'),
+('系统模块刷写失败（ID 非法）','系统模块刷写失败（模块 ID 不合法）'),
+('系统模块刷写失败（元模块需重启）','系统模块刷写失败（装完元模块需重启）'),
+('元模块刷写失败（已有另一元模块）','元模块刷写失败（已存在另一个元模块）'),
+('系统模块刷写失败（安装脚本失败）','系统模块刷写失败（安装脚本执行失败）'),
+('系统模块刷写失败（工具释放失败）','系统模块刷写失败（内置工具释放失败）'),
+('系统模块刷写失败（工作目录失败）','系统模块刷写失败（工作目录创建失败）'),
+('系统模块刷写失败（工具目录失败）','系统模块刷写失败（工具目录创建失败）'),
+('系统模块刷写失败（模块目录失败）','系统模块刷写失败（模块目录创建失败）'),
+('系统模块刷写失败（目录访问失败）','系统模块刷写失败（模块目录访问失败）'),
+('系统模块刷写失败（包路径无效）','系统模块刷写失败（安装包路径无效）'),
+]
+for new,old in restore:
+    s=must(s,new,old,'restore '+old)
+open(zh,'w',encoding='utf-8').write(s)
+print('v220 ok')
