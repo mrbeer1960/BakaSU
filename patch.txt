@@ -47441,3 +47441,15 @@ s=s[:j]+"""private const val BAKASU_BANNER =
 s=must(s,'.background(MaterialTheme.colorScheme.surface),','.background(MaterialTheme.colorScheme.surfaceContainer),','KPM background')
 open(p,'w',encoding='utf-8').write(s)
 print('v208 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v209 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmFlashUi.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'    val log = if (run.output.isEmpty()) run.output else "$installingLine\\n" + BAKASU_BANNER + "\\n" + run.output',
+'''    val log = if (run.output.isEmpty()) run.output else "$installingLine\\n\\n" + BAKASU_BANNER + "\\n" + run.output''','KPM log line')
+open(p,'w',encoding='utf-8').write(s)
+print('v209 ok')
