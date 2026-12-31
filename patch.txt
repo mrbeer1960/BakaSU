@@ -47651,3 +47651,90 @@ s=must(s,'''            successTitleRes = successTitleRes,
             failedTitleText = moduleFailedText,''','pass title texts')
 open(p,'w',encoding='utf-8').write(s)
 print('v212 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v213 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/Flash.kt'
+s=open(p,encoding='utf-8').read()
+
+old_stdout = r'''            }, onStdout = {
+                tempText = "$it\n"
+                if (tempText.startsWith("\u001b[H\u001b[J")) { // clear command
+                    text = tempText.substring(6)
+                } else {
+                    text += tempText
+                }
+                logContent.append(it).append("\n")
+            }, onStderr = {'''
+new_stdout = r'''            }, onStdout = {
+                val moduleFlow = flashIt is FlashIt.FlashModule || flashIt is FlashIt.FlashModules || flashIt is FlashIt.FlashModuleUpdate
+                val line = it.trim()
+                val hide = moduleFlow && (
+                    line == "- Done" ||
+                        line.startsWith("- Module installed successfully") ||
+                        line == "- Creating metamodule symlink" ||
+                        line.startsWith("! preinit will not take effect") ||
+                        line.startsWith("- Error:") ||
+                        line.startsWith("❌") ||
+                        line.startsWith("┌") ||
+                        line.startsWith("│") ||
+                        line.startsWith("└")
+                    )
+                logContent.append(it).append("\n")
+                if (!hide) {
+                    tempText = "$it\n"
+                    if (tempText.startsWith("\u001b[H\u001b[J")) { // clear command
+                        text = tempText.substring(6)
+                    } else {
+                        text += tempText
+                    }
+                }
+            }, onStderr = {'''
+old_stdout = old_stdout.replace('\\u001b', '\x1b')
+new_stdout = new_stdout.replace('\\u001b', '\x1b')
+cnt = s.count(old_stdout)
+if cnt != 2:
+    sys.exit('v213 miss: onStdout count=%d' % cnt)
+s = s.replace(old_stdout, new_stdout)
+
+# update branch: drop manager error code lines (always module update)
+s = must(s, '''            flashModuleUpdate(executeFlashOperation, flashIt.uri, onFinish = { showReboot, code ->
+                resultCode = code
+                if (code != 0) {
+                    text += "$errorCodeString $code.\\n$checkLogString\\n"
+                    flashViewModel.dispatch(FlashUiAction.SetStatus(FlashingStatus.FAILED))''',
+'''            flashModuleUpdate(executeFlashOperation, flashIt.uri, onFinish = { showReboot, code ->
+                resultCode = code
+                if (code != 0) {
+                    flashViewModel.dispatch(FlashUiAction.SetStatus(FlashingStatus.FAILED))''', 'update onFinish error lines')
+
+# normal branch: drop manager error code lines for module flows only
+s = must(s, '''            flashIt(executeFlashOperation, flashIt, onFinish = { showReboot, code ->
+                resultCode = code
+                if (code != 0) {
+                    text += "$errorCodeString $code.\\n$checkLogString\\n"
+                    flashViewModel.dispatch(FlashUiAction.SetStatus(FlashingStatus.FAILED))''',
+'''            flashIt(executeFlashOperation, flashIt, onFinish = { showReboot, code ->
+                resultCode = code
+                if (code != 0) {
+                    if (flashIt !is FlashIt.FlashModule && flashIt !is FlashIt.FlashModules && flashIt !is FlashIt.FlashModuleUpdate) {
+                        text += "$errorCodeString $code.\\n$checkLogString\\n"
+                    }
+                    flashViewModel.dispatch(FlashUiAction.SetStatus(FlashingStatus.FAILED))''', 'normal onFinish error lines')
+
+# title detection uses raw logContent (text is filtered now)
+s = must(s, '''    val moduleSuccessText = if (isModuleFlow) when {
+        text.contains("- Creating metamodule symlink")''',
+'''    val rawLogText = logContent.toString()
+    val moduleSuccessText = if (isModuleFlow) when {
+        rawLogText.contains("- Creating metamodule symlink")''', 'rawLog success start')
+a = s.index('    val moduleSuccessText = if (isModuleFlow) when {')
+b = s.index('    val successTitleRes = when (flashIt) {', a)
+seg = s[a:b]
+seg = seg.replace('text.contains(', 'rawLogText.contains(')
+s = s[:a] + seg + s[b:]
+open(p,'w',encoding='utf-8').write(s)
+print('v213 ok')
