@@ -47518,3 +47518,22 @@ new='''    fun startKpmFlash(isEmbed: Boolean, uris: List<Uri>, paths: List<Stri
 s=s[:a]+new+s[b:]
 open(p,'w',encoding='utf-8').write(s)
 print('v210 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v211 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmEmbed.kt'
+s=open(p,encoding='utf-8').read()
+# remove final "完成，重启后生效" step in embedMultiple only
+a=s.index('    fun embedMultiple(')
+b=s.index('    fun patchKernel(', a)
+seg=s[a:b]
+old='\n        step("完成，重启后生效")\n'
+if old not in seg:
+    sys.exit('v211 miss: embedMultiple final step')
+seg=seg.replace(old,'\n',1)
+s=s[:a]+seg+s[b:]
+open(p,'w',encoding='utf-8').write(s)
+print('v211 ok')
