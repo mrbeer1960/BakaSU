@@ -46535,3 +46535,111 @@ for root in roots:
                 open(p, 'w', encoding='utf-8').write(s2)
                 changed += 1
 print('v198 converted files:', changed)
+import sys
+# ===== v199. 模版页与其余顶栏/箭头图标适配：补齐 tint onSurface =====
+base = 'mobile/src/main/java/org/bakasu/bakasu/ui/'
+
+def edit(rel, pairs):
+    p = base + rel
+    s = open(p, encoding='utf-8').read()
+    for old, new in pairs:
+        if old not in s:
+            sys.exit('v199 miss in ' + rel + ': ' + old[:70])
+        s = s.replace(old, new, 1)
+    open(p, 'w', encoding='utf-8').write(s)
+
+# 模版页：同步 / 导入导出
+edit('screen/Template.kt', [
+ ('''                Icon(
+                    Icons.Filled.Sync,
+                    contentDescription = stringResource(id = R.string.app_profile_template_sync),
+                )''',
+  '''                Icon(
+                    Icons.Filled.Sync,
+                    contentDescription = stringResource(id = R.string.app_profile_template_sync),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )'''),
+ ('''                Icon(
+                    imageVector = Icons.Filled.ImportExport,
+                    contentDescription = stringResource(id = R.string.app_profile_import_export),
+                )''',
+  '''                Icon(
+                    imageVector = Icons.Filled.ImportExport,
+                    contentDescription = stringResource(id = R.string.app_profile_import_export),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )'''),
+])
+
+# 模版编辑页：删除
+edit('screen/TemplateEditor.kt', [(
+'''                Icon(
+                    Icons.Filled.DeleteForever,
+                    contentDescription = stringResource(id = R.string.app_profile_template_delete),
+                )''',
+'''                Icon(
+                    Icons.Filled.DeleteForever,
+                    contentDescription = stringResource(id = R.string.app_profile_template_delete),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )''')])
+
+# 日志页：清除 / 过滤
+edit('screen/SulogScreen.kt', [
+ ('''                            Icon(
+                                imageVector = Icons.Filled.DeleteSweep,
+                                contentDescription = stringResource(R.string.sulog_clean_title),
+                            )''',
+  '''                            Icon(
+                                imageVector = Icons.Filled.DeleteSweep,
+                                contentDescription = stringResource(R.string.sulog_clean_title),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )'''),
+ ('''                            Icon(
+                                imageVector = Icons.Filled.FilterList,
+                                contentDescription = stringResource(R.string.sulog_filter_title),
+                            )''',
+  '''                            Icon(
+                                imageVector = Icons.Filled.FilterList,
+                                contentDescription = stringResource(R.string.sulog_filter_title),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )'''),
+])
+
+# 主页顶栏 SuSFS 配置 Tune
+edit('screen/main/HomePage.kt', [(
+'''                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = stringResource(R.string.susfs_config_setting_title),
+                        )''',
+'''                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = stringResource(R.string.susfs_config_setting_title),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )''')])
+
+# 在线模块详情：打开主页
+edit('screen/moduleRepo/OnlineModuleDetail.kt', [(
+'''                            Icon(
+                                imageVector = Icons.Filled.OpenInBrowser,
+                                contentDescription = stringResource(R.string.open_module_home_page),
+                            )''',
+'''                            Icon(
+                                imageVector = Icons.Filled.OpenInBrowser,
+                                contentDescription = stringResource(R.string.open_module_home_page),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )''')])
+
+# 跳转行尾箭头 与 超级用户/模块页尾箭头 -> onSurface
+edit('component/settings/SettingsJumpPageWidget.kt', [(
+ 'tint = MaterialTheme.colorScheme.onSurfaceVariant,',
+ 'tint = MaterialTheme.colorScheme.onSurface,')])
+edit('screen/main/SuperUserPage.kt', [(
+ 'tint = MaterialTheme.colorScheme.onSurfaceVariant,',
+ 'tint = MaterialTheme.colorScheme.onSurface,')])
+p = base + 'screen/main/ModulePage.kt'
+s = open(p, encoding='utf-8').read()
+if s.count('tint = MaterialTheme.colorScheme.onSurfaceVariant,') != 2:
+    sys.exit('v199 ModulePage tint count != 2')
+s = s.replace('tint = MaterialTheme.colorScheme.onSurfaceVariant,', 'tint = MaterialTheme.colorScheme.onSurface,')
+open(p, 'w', encoding='utf-8').write(s)
+
+print('v199 template page + remaining top bar/arrow icons ok')
