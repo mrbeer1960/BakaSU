@@ -47836,3 +47836,151 @@ s=s.replace(old,new)
 s=must(s,'''    val rawLogText = logContent.toString()''','''    val rawLogText = rawLog''','rawLogText source')
 open(p,'w',encoding='utf-8').write(s)
 print('v215 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v216 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+# 1) KsuCli.kt
+p='common/src/main/java/org/bakasu/bakasu/data/shell/KsuCli.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''        const val TAG = "KsuCli"
+        val MODULE_ID_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9._-]+$")
+    }''','''        const val TAG = "KsuCli"
+        const val FRESH_INSTALL_PREFS = "module_fresh_install"
+        const val FRESH_INSTALL_KEY = "fresh_ids"
+        val MODULE_ID_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9._-]+$")
+    }''','companion consts')
+s=must(s,'''    private val shellProbePrefs = context.applicationContext
+        .getSharedPreferences("ksu_shell_probe", Context.MODE_PRIVATE)''','''    private val shellProbePrefs = context.applicationContext
+        .getSharedPreferences("ksu_shell_probe", Context.MODE_PRIVATE)
+    private val freshInstallPrefs = context.applicationContext
+        .getSharedPreferences(FRESH_INSTALL_PREFS, Context.MODE_PRIVATE)''','fresh prefs field')
+s=must(s,'''    fun getKsuDaemonPath(): String = getNativeLibraryPath("ksud")''','''    fun getKsuDaemonPath(): String = getNativeLibraryPath("ksud")
+
+    /** 首次安装（安装前 /data/adb/modules/<id> 不存在）且尚未重启的模块 id */
+    fun freshInstallIds(): Set<String> =
+        freshInstallPrefs.getStringSet(FRESH_INSTALL_KEY, emptySet())?.toSet() ?: emptySet()
+
+    fun setFreshInstallIds(ids: Set<String>) {
+        freshInstallPrefs.edit().apply {
+            if (ids.isEmpty()) remove(FRESH_INSTALL_KEY) else putStringSet(FRESH_INSTALL_KEY, ids)
+        }.apply()
+    }''','fresh api')
+s=must(s,'''            val cmd = "module install ${file.absolutePath}"
+            val result = flashWithIO("${getKsuDaemonPath()} $cmd", onStdout, onStderr)
+            Log.i("KernelSU", "install module $uri result: $result")
+
+            onFinish(result.isSuccess && moduleNeedsReboot(file), result.code)
+            return result.isSuccess''','''            val moduleId = readModuleId(file)?.takeIf { MODULE_ID_REGEX.matches(it) }
+            val existedBefore = moduleId != null && runCatching {
+                ShellUtils.fastCmdResult(getRootShell(), "[ -d ${shellQuote("/data/adb/modules/$moduleId")} ]")
+            }.getOrDefault(true)
+            val cmd = "module install ${file.absolutePath}"
+            val result = flashWithIO("${getKsuDaemonPath()} $cmd", onStdout, onStderr)
+            Log.i("KernelSU", "install module $uri result: $result")
+            if (result.isSuccess && moduleId != null && !existedBefore) {
+                setFreshInstallIds(freshInstallIds() + moduleId)
+            }
+
+            onFinish(result.isSuccess && moduleNeedsReboot(file), result.code)
+            return result.isSuccess''','flashModule fresh record')
+s=must(s,'''    private fun moduleNeedsReboot(zip: File): Boolean {
+        val id = runCatching {
+            ZipFile(zip).use { archive ->
+                val entry = archive.getEntry("module.prop") ?: return@use null
+                archive.getInputStream(entry).bufferedReader().useLines { lines ->
+                    lines.map { it.trim() }.firstOrNull { it.startsWith("id=") }
+                        ?.substringAfter('=')?.trim()
+                }
+            }
+        }.getOrNull()
+        if (id == null || !MODULE_ID_REGEX.matches(id)) return true''','''    private fun readModuleId(zip: File): String? = runCatching {
+        ZipFile(zip).use { archive ->
+            val entry = archive.getEntry("module.prop") ?: return@use null
+            archive.getInputStream(entry).bufferedReader().useLines { lines ->
+                lines.map { it.trim() }.firstOrNull { it.startsWith("id=") }
+                    ?.substringAfter('=')?.trim()
+            }
+        }
+    }.getOrNull()
+
+    private fun moduleNeedsReboot(zip: File): Boolean {
+        val id = readModuleId(zip)
+        if (id == null || !MODULE_ID_REGEX.matches(id)) return true''','readModuleId helper')
+open(p,'w',encoding='utf-8').write(s)
+
+# 2) InstalledModule: freshInstall field
+p='common/src/main/java/org/bakasu/bakasu/domain/model/InstalledModule.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''    val pendingVersion: String? = null,
+    val pendingVersionCode: Int? = null,
+)''','''    val pendingVersion: String? = null,
+    val pendingVersionCode: Int? = null,
+    val freshInstall: Boolean = false,
+)''','InstalledModule freshInstall')
+open(p,'w',encoding='utf-8').write(s)
+
+# 3) ModuleRepository refreshLocalModules
+p='common/src/main/java/org/bakasu/bakasu/data/module/ModuleRepository.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''                val previousModules = mutableInstalledModules.value.modules.associateBy { it.id }
+                val modules = parseModules(ksuCliRepository.listModules()).map { module ->
+                    val resolved = resolvePendingUpdate(module)
+                    val previous = previousModules[module.id]
+                    if (previous != null &&
+                        previous.updateJson == resolved.updateJson &&
+                        previous.versionCode == resolved.versionCode &&
+                        previous.enabled == resolved.enabled &&
+                        previous.update == resolved.update &&
+                        previous.remove == resolved.remove &&
+                        previous.pendingVersion == resolved.pendingVersion &&
+                        previous.pendingVersionCode == resolved.pendingVersionCode
+                    ) {
+                        resolved.copy(moduleUpdate = previous.moduleUpdate)
+                    } else {
+                        resolved
+                    }
+                }''','''                val previousModules = mutableInstalledModules.value.modules.associateBy { it.id }
+                val resolvedModules = parseModules(ksuCliRepository.listModules()).map { resolvePendingUpdate(it) }
+                val pendingIds = resolvedModules.filter { it.update }.map { it.id }.toSet()
+                val storedFresh = ksuCliRepository.freshInstallIds()
+                val keptFresh = storedFresh.intersect(pendingIds)
+                if (keptFresh != storedFresh) ksuCliRepository.setFreshInstallIds(keptFresh)
+                val modules = resolvedModules.map { resolved0 ->
+                    val resolved = resolved0.copy(
+                        freshInstall = resolved0.update && keptFresh.contains(resolved0.id),
+                    )
+                    val previous = previousModules[resolved.id]
+                    if (previous != null &&
+                        previous.updateJson == resolved.updateJson &&
+                        previous.versionCode == resolved.versionCode &&
+                        previous.enabled == resolved.enabled &&
+                        previous.update == resolved.update &&
+                        previous.remove == resolved.remove &&
+                        previous.pendingVersion == resolved.pendingVersion &&
+                        previous.pendingVersionCode == resolved.pendingVersionCode &&
+                        previous.freshInstall == resolved.freshInstall
+                    ) {
+                        resolved.copy(moduleUpdate = previous.moduleUpdate)
+                    } else {
+                        resolved
+                    }
+                }''','refreshLocalModules fresh flag')
+open(p,'w',encoding='utf-8').write(s)
+
+# 4) ModulePage condition
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/main/ModulePage.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''                    val updateStatusText = if (module.update) {
+                        stringResource(R.string.module_newly_installed, module.pendingVersion ?: module.version)
+                    } else {
+                        null
+                    }''','''                    val updateStatusText = if (module.update && !module.freshInstall) {
+                        stringResource(R.string.module_newly_installed, module.pendingVersion ?: module.version)
+                    } else {
+                        null
+                    }''','ModulePage hide fresh install label')
+open(p,'w',encoding='utf-8').write(s)
+print('v216 ok')
