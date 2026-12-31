@@ -48131,3 +48131,82 @@ s=must(s,"""    LaunchedEffect(flashUiState.flashingStatus, resultCode) {
         }""",'flash reset cardRawText')
 open(p,'w',encoding='utf-8').write(s)
 print('v218 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v219 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+# 1) remove box-text fallback branches (back to matching - Error lines only)
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/Flash.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''        rawLogText.contains("Metamodule installation blocked") ||
+            rawLogText.contains("A metamodule with custom installer is active") ||
+            rawLogText.contains("\\u274c Installation Blocked") -> stringResource(R.string.module_flash_failed_metamodule_blocked)
+        rawLogText.contains("Cannot install multiple metamodules") ||
+            rawLogText.contains("A metamodule is already installed") ||
+            rawLogText.contains("\\u274c Installation Failed") -> stringResource(R.string.metamodule_flash_failed_exists)''','''        rawLogText.contains("Metamodule installation blocked") -> stringResource(R.string.module_flash_failed_metamodule_blocked)
+        rawLogText.contains("Cannot install multiple metamodules") -> stringResource(R.string.metamodule_flash_failed_exists)''','remove box fallbacks')
+open(p,'w',encoding='utf-8').write(s)
+
+# 2) shorten zh strings
+zh='common/src/main/res/values-zh-rCN/strings.xml'
+s=open(zh,encoding='utf-8').read()
+pairs = [
+('系统模块刷写完成（预初始化未生效）','系统模块刷写完成（预初始化失效）'),
+('系统模块刷写失败（系统尚未启动完成）','系统模块刷写失败（系统未启动）'),
+('系统模块刷写失败（module.prop 缺少 id）','系统模块刷写失败（缺少模块 ID）'),
+('系统模块刷写失败（模块 ID 不合法）','系统模块刷写失败（ID 非法）'),
+('系统模块刷写失败（装完元模块需重启）','系统模块刷写失败（元模块需重启）'),
+('元模块刷写失败（已存在另一个元模块）','元模块刷写失败（已有另一元模块）'),
+('系统模块刷写失败（安装脚本执行失败）','系统模块刷写失败（安装脚本失败）'),
+('系统模块刷写失败（安装包里缺少 module.prop）','系统模块刷写失败（缺少 module.prop）'),
+('系统模块刷写失败（内置工具释放失败）','系统模块刷写失败（工具释放失败）'),
+('系统模块刷写失败（工作目录创建失败）','系统模块刷写失败（工作目录失败）'),
+('系统模块刷写失败（工具目录创建失败）','系统模块刷写失败（工具目录失败）'),
+('系统模块刷写失败（模块目录创建失败）','系统模块刷写失败（模块目录失败）'),
+('系统模块刷写失败（模块目录访问失败）','系统模块刷写失败（目录访问失败）'),
+('系统模块刷写失败（模块目录权限设置失败）','系统模块刷写失败（目录权限失败）'),
+('系统模块刷写失败（安装包路径无效）','系统模块刷写失败（包路径无效）'),
+('系统模块刷写失败（元模块安装脚本读取失败）','系统模块刷写失败（元模块脚本异常）'),
+('系统模块刷写失败（元模块挂载脚本执行失败）','系统模块刷写失败（元模块挂载失败）'),
+('系统模块刷写失败（元模块卸载脚本执行失败）','系统模块刷写失败（元模块卸载失败）'),
+('系统模块刷写失败（元模块链接操作失败）','系统模块刷写失败（元模块链接失败）'),
+]
+for old,new in pairs:
+    s=must(s,old,new,'zh '+old)
+open(zh,'w',encoding='utf-8').write(s)
+
+# 3) shorten en strings
+en='common/src/main/res/values/strings.xml'
+s=open(en,encoding='utf-8').read()
+epairs = [
+('System module flashed (no reboot required)','Flashed (no reboot required)'),
+('System module flashed (preinit inactive)','Flashed (preinit inactive)'),
+('System module install failed (system still booting)','Install failed: system not booted'),
+('System module install failed (invalid module archive)','Install failed: invalid archive'),
+('System module install failed (module id missing)','Install failed: missing module ID'),
+('System module install failed (invalid module ID)','Install failed: invalid module ID'),
+('System module install failed (reboot after installing metamodule first)','Install failed: metamodule needs reboot'),
+('Metamodule failed (another metamodule already installed)','Metamodule failed: another installed'),
+('System module install failed (install script error)','Install failed: script error'),
+('System module install failed (module.prop missing from archive)','Install failed: no module.prop'),
+('System module install failed (failed to extract built-in tools)','Install failed: tool extract error'),
+('System module install failed (failed to create working directory)','Install failed: working dir error'),
+('System module install failed (failed to create tools directory)','Install failed: tools dir error'),
+('System module install failed (failed to create module directory)','Install failed: module dir error'),
+('System module install failed (failed to access module directory)','Install failed: module dir access'),
+('System module install failed (failed to set module directory permissions)','Install failed: module dir permission'),
+('System module install failed (invalid module archive path)','Install failed: invalid archive path'),
+('System module install failed (module archive not found)','Install failed: archive not found'),
+('System module install failed (permission denied)','Install failed: permission denied'),
+('System module install failed (failed to extract module files)','Install failed: extract error'),
+('System module install failed (failed to read metamodule install script)','Install failed: metamodule script error'),
+('System module install failed (metamodule mount script failed)','Install failed: metamodule mount script'),
+('System module install failed (metamodule uninstall script failed)','Install failed: metamodule uninstall script'),
+('System module install failed (metamodule symlink failed)','Install failed: metamodule link error'),
+]
+for old,new in epairs:
+    s=must(s,old,new,'en '+old)
+open(en,'w',encoding='utf-8').write(s)
+print('v219 ok')
