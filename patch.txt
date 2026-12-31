@@ -46705,3 +46705,21 @@ elif new not in s:
 open(p, 'w', encoding='utf-8').write(s)
 
 print('v201 dialog title removed + label 系统模块 ok')
+import sys
+# ===== v202. 确认安装弹窗：只去掉标题行文字/图标本身，不裁标题与内容间的原有空白（补回 16dp 顶部间距） =====
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/component/InstallConfirmationDialog.kt'
+s = open(p, encoding='utf-8').read()
+old = '''                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 400.dp),'''
+new = '''                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp)
+                        .heightIn(max = 400.dp),'''
+if old not in s:
+    sys.exit('v202 lazycolumn anchor miss')
+s = s.replace(old, new, 1)
+open(p, 'w', encoding='utf-8').write(s)
+print('v202 restore 16dp top gap ok')
