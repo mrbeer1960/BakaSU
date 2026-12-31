@@ -47414,3 +47414,30 @@ s=must(s,'    val log = if (run.output.isEmpty()) run.output else BAKASU_BANNER 
     val log = if (run.output.isEmpty()) run.output else "$installingLine\\n\\n" + BAKASU_BANNER + run.output''','KPM log line')
 open(p,'w',encoding='utf-8').write(s)
 print('v207 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v208 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmFlashUi.kt'
+s=open(p,encoding='utf-8').read()
+
+# log: match ksud system module layout (title\n + banner(5 lines each \n) + \n + output)
+s=must(s,'    val log = if (run.output.isEmpty()) run.output else "$installingLine\\n\\n" + BAKASU_BANNER + run.output',
+'''    val log = if (run.output.isEmpty()) run.output else "$installingLine\\n" + BAKASU_BANNER + "\\n" + run.output''','KPM log line')
+
+# banner: exact figlet-rs small output for BakaSU (5 lines, last is 30 spaces), from real ksud stdout
+j=s.index('private const val BAKASU_BANNER')
+s=s[:j]+"""private const val BAKASU_BANNER =
+    " ___       _        ___ _   _ \\n" +
+    "| _ ) __ _| |____ _/ __| | | |\\n" +
+    "| _ \\\\/ _` | / / _` \\\\__ \\\\ |_| |\\n" +
+    "|___/\\\\__,_|_\\\\_\\\\__,_|___/\\\\___\\\\ \\n" +
+    "                              \\n"
+"""
+
+# background: match system module flash screen (theme BackgroundLayer surfaceContainer)
+s=must(s,'.background(MaterialTheme.colorScheme.surface),','.background(MaterialTheme.colorScheme.surfaceContainer),','KPM background')
+open(p,'w',encoding='utf-8').write(s)
+print('v208 ok')
