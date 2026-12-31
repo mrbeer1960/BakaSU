@@ -47202,3 +47202,22 @@ newdlg='''    if (showModeDialog) {
 s=s[:a]+newdlg+s[b:]
 open(p,'w',encoding='utf-8').write(s)
 print('v203 all edits ok')
+import sys
+# ===== v204. KPM 确认弹窗：加载按钮 cycle 图标 tint 跟随主题（跟嵌入图标一样，用按钮默认内容色） =====
+p = 'mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmFlashUi.kt'
+s = open(p, encoding='utf-8').read()
+old = '''                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_cycle),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )'''
+new = '''                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_cycle),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )'''
+if old in s:
+    s = s.replace(old, new, 1)
+elif new not in s:
+    sys.exit('v204 cycle tint miss')
+open(p, 'w', encoding='utf-8').write(s)
+print('v204 cycle icon tint follows theme ok')
