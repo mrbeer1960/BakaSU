@@ -46723,3 +46723,482 @@ if old not in s:
 s = s.replace(old, new, 1)
 open(p, 'w', encoding='utf-8').write(s)
 print('v202 restore 16dp top gap ok')
+import sys, os
+
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v203 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+# ---------- strings ----------
+zh='common/src/main/res/values-zh-rCN/strings.xml'
+en='common/src/main/res/values/strings.xml'
+s=open(zh,encoding='utf-8').read()
+s=must(s,'<string name="module_flash_complete">模块刷写完成</string>','<string name="module_flash_complete">系统模块刷写完成</string>','zh module_flash_complete')
+add='''    <string name="module_flash_complete">系统模块刷写完成</string>
+    <string name="module_flash_failed">系统模块刷写失败</string>
+    <string name="install_in_progress">安装中</string>
+    <string name="install_success">安装完成</string>
+    <string name="install_failed">安装失败</string>
+    <string name="kpm_loading">加载中</string>
+    <string name="kpm_load_success">加载完成</string>
+    <string name="kpm_load_failed">加载失败</string>
+    <string name="kpm_embedding">嵌入中</string>
+    <string name="kpm_embed_success">嵌入完成</string>
+    <string name="kpm_embed_failed">嵌入失败</string>
+    <string name="kpm_flash_complete">内核模块刷写完成</string>
+    <string name="kpm_flash_failed">内核模块刷写失败</string>'''
+s=must(s,'    <string name="module_flash_complete">系统模块刷写完成</string>',add,'zh add')
+open(zh,'w',encoding='utf-8').write(s)
+s=open(en,encoding='utf-8').read()
+s=must(s,'<string name="module_flash_complete">Module flashed</string>','<string name="module_flash_complete">System module flashed</string>','en module_flash_complete')
+add='''    <string name="module_flash_complete">System module flashed</string>
+    <string name="module_flash_failed">System module install failed</string>
+    <string name="install_in_progress">Installing</string>
+    <string name="install_success">Install complete</string>
+    <string name="install_failed">Install failed</string>
+    <string name="kpm_loading">Loading</string>
+    <string name="kpm_load_success">Load complete</string>
+    <string name="kpm_load_failed">Load failed</string>
+    <string name="kpm_embedding">Embedding</string>
+    <string name="kpm_embed_success">Embed complete</string>
+    <string name="kpm_embed_failed">Embed failed</string>
+    <string name="kpm_flash_complete">Kernel module install complete</string>
+    <string name="kpm_flash_failed">Kernel module install failed</string>'''
+s=must(s,'    <string name="module_flash_complete">System module flashed</string>',add,'en add')
+open(en,'w',encoding='utf-8').write(s)
+
+# ---------- FlashState ----------
+p='common/src/main/java/org/bakasu/bakasu/ui/viewmodel/FlashViewModel.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'    @param:StringRes val successTitleRes: Int? = null,\n',
+'''    @param:StringRes val successTitleRes: Int? = null,
+    @param:StringRes val failedTitleRes: Int? = null,
+''','FlashState failedTitleRes')
+open(p,'w',encoding='utf-8').write(s)
+
+# ---------- FlashOutputScreen ----------
+p='mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''    logContent: String = state.output,
+    headerContent: (@Composable () -> Unit)? = null,
+) {''','''    logContent: String = state.output,
+    headerContent: (@Composable () -> Unit)? = null,
+    topTitleRes: Triple<Int, Int, Int>? = null,
+) {''','FOS sig')
+s=must(s,'FlashOutputTopBar(state.status, { if (canGoBack) onBack() }, {','FlashOutputTopBar(state.status, { if (canGoBack) onBack() }, topTitleRes, {','FOS call')
+s=must(s,'title = stringResource(if (failed) state.status.resId else state.successTitleRes ?: state.status.resId),',
+'title = stringResource(if (failed) state.failedTitleRes ?: state.status.resId else state.successTitleRes ?: state.status.resId),','FOS failed title')
+s=must(s,'''private fun FlashOutputTopBar(
+    status: FlashingStatus,
+    onBack: () -> Unit,''','''private fun FlashOutputTopBar(
+    status: FlashingStatus,
+    onBack: () -> Unit,
+    topTitleRes: Triple<Int, Int, Int>? = null,''','FOS topbar sig')
+s=must(s,'''                when (status) {
+                    FlashingStatus.FLASHING -> stringResource(R.string.flashing)
+                    FlashingStatus.SUCCESS -> stringResource(R.string.flash_success)
+                    FlashingStatus.FAILED -> stringResource(R.string.flash_failed)
+                },''','''                when (status) {
+                    FlashingStatus.FLASHING -> stringResource(topTitleRes?.first ?: R.string.flashing)
+                    FlashingStatus.SUCCESS -> stringResource(topTitleRes?.second ?: R.string.flash_success)
+                    FlashingStatus.FAILED -> stringResource(topTitleRes?.third ?: R.string.flash_failed)
+                },''','FOS topbar text')
+open(p,'w',encoding='utf-8').write(s)
+
+# ---------- Flash.kt ----------
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/Flash.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''            showReboot = showFloatAction,
+            successTitleRes = successTitleRes,
+        ),''','''            showReboot = showFloatAction,
+            successTitleRes = successTitleRes,
+            failedTitleRes = if (flashIt is FlashIt.FlashModule || flashIt is FlashIt.FlashModules || flashIt is FlashIt.FlashModuleUpdate) R.string.module_flash_failed else null,
+        ),
+        topTitleRes = if (flashIt is FlashIt.FlashModule || flashIt is FlashIt.FlashModules || flashIt is FlashIt.FlashModuleUpdate) {
+            Triple(R.string.install_in_progress, R.string.install_success, R.string.install_failed)
+        } else null,''','Flash: pass params')
+open(p,'w',encoding='utf-8').write(s)
+
+# ---------- KpmBridge: file info ----------
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmBridge.kt'
+s=open(p,encoding='utf-8').read()
+anchor='/** 一个已安装的内核模块 */'
+add='''/** .kpm 文件元数据 */
+data class KpmFileInfo(
+    val name: String = "",
+    val version: String = "",
+    val author: String = "",
+    val description: String = "",
+)
+
+'''
+s=must(s,anchor,add+anchor,'KpmBridge KpmFileInfo')
+anchor='''    /** 用 kptools 读 .kpm 内部的模块名 */'''
+add='''    /** 用 kptools 读 .kpm 文件元数据（name/version/author/description） */
+    fun fileInfo(path: String): KpmFileInfo {
+        val text = sh("/data/adb/ksu/bin/kptools -l -M '$path' 2>/dev/null").second
+        val map = HashMap<String, String>()
+        text.lines().forEach { line ->
+            val idx = line.indexOf('=')
+            if (idx > 0) map[line.substring(0, idx).trim()] = line.substring(idx + 1).trim()
+        }
+        return KpmFileInfo(
+            name = map["name"].orEmpty(),
+            version = map["version"].orEmpty(),
+            author = map["author"].orEmpty(),
+            description = map["description"].orEmpty(),
+        )
+    }
+
+'''
+s=must(s,anchor,add+anchor,'KpmBridge fileInfo')
+open(p,'w',encoding='utf-8').write(s)
+
+# ---------- cycle vector + KpmFlashUi.kt + KpmPage ----------
+import re as _re
+cyc=open('/tmp/cycle.svg').read()
+cpath=_re.search(r'<path d="([^"]+)"',cyc).group(1)
+xml='''<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <group android:translateY="960">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="%s" />
+    </group>
+</vector>
+''' % cpath
+d='common/src/main/res/drawable'
+if not os.path.isdir(d): os.makedirs(d)
+open(d+'/ic_ms_cycle.xml','w',encoding='utf-8').write(xml)
+
+newfile = r'''package org.bakasu.bakasu.ui.screen.kpm
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Inventory
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import org.bakasu.bakasu.R
+import org.bakasu.bakasu.ui.component.FlashOutputScreen
+import org.bakasu.bakasu.ui.component.InfoRow
+import org.bakasu.bakasu.ui.screen.ModuleInstallProgressBar
+import org.bakasu.bakasu.ui.viewmodel.FlashState
+import org.bakasu.bakasu.ui.viewmodel.FlashingStatus
+
+data class KpmFlashRun(
+    val embed: Boolean,
+    val names: List<String>,
+    val output: String,
+    val status: FlashingStatus,
+)
+
+@Composable
+fun KpmConfirmDialog(
+    infos: List<KpmFileInfo>,
+    onDismiss: () -> Unit,
+    onLoad: () -> Unit,
+    onEmbed: () -> Unit,
+) {
+    if (infos.isEmpty()) return
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 400.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(infos.size) { index -> KpmFileCard(infos[index]) }
+            }
+        },
+        confirmButton = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    onClick = onLoad,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_cycle),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("加载")
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = onEmbed,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Inventory,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("嵌入")
+                }
+            }
+        },
+        dismissButton = {},
+        modifier = Modifier.widthIn(min = 320.dp, max = 560.dp),
+    )
+}
+
+@Composable
+private fun KpmFileCard(info: KpmFileInfo) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Archive,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = info.name.ifBlank { "内核模块" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "内核模块",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (info.version.isNotEmpty() || info.author.isNotEmpty() || info.description.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                    thickness = 0.5.dp,
+                )
+                Spacer(Modifier.height(8.dp))
+                if (info.version.isNotEmpty()) {
+                    InfoRow(label = stringResource(R.string.version), value = info.version)
+                }
+                if (info.author.isNotEmpty()) {
+                    InfoRow(label = stringResource(R.string.author), value = info.author)
+                }
+                if (info.description.isNotEmpty()) {
+                    InfoRow(label = stringResource(R.string.description), value = info.description)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun KpmFlashOverlay(run: KpmFlashRun, onBack: () -> Unit) {
+    val state = FlashState(
+        status = run.status,
+        output = run.output,
+        successTitleRes = R.string.kpm_flash_complete,
+        failedTitleRes = R.string.kpm_flash_failed,
+    )
+    val top = if (run.embed) {
+        Triple(R.string.kpm_embedding, R.string.kpm_embed_success, R.string.kpm_embed_failed)
+    } else {
+        Triple(R.string.kpm_loading, R.string.kpm_load_success, R.string.kpm_load_failed)
+    }
+    Dialog(
+        onDismissRequest = { if (run.status != FlashingStatus.FLASHING) onBack() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface),
+        ) {
+            FlashOutputScreen(
+                state = state,
+                logFilePrefix = "KernelSU_kpm_log",
+                logContent = run.output,
+                onBack = { if (run.status != FlashingStatus.FLASHING) onBack() },
+                onReboot = {},
+                topTitleRes = top,
+                headerContent = {
+                    ModuleInstallProgressBar(
+                        currentIndex = 1,
+                        totalCount = 1,
+                        currentModuleName = run.names.firstOrNull() ?: "内核模块",
+                        status = run.status,
+                        failedModules = emptyList(),
+                    )
+                },
+            )
+        }
+    }
+}
+'''
+open('mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmFlashUi.kt','w',encoding='utf-8').write(newfile)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'import org.bakasu.bakasu.ui.util.LocalSelectedPage\n','import org.bakasu.bakasu.ui.util.LocalSelectedPage\nimport org.bakasu.bakasu.ui.viewmodel.FlashingStatus\n','kpm import')
+s=must(s,'    var showModeDialog by remember { mutableStateOf(false) }\n','''    var showModeDialog by remember { mutableStateOf(false) }
+    var pendingInfos by remember { mutableStateOf(emptyList<KpmFileInfo>()) }
+    var kpmRun by remember { mutableStateOf<KpmFlashRun?>(null) }
+''','kpm states')
+s=must(s,'''            pendingModuleName = if (uris.size == 1) firstModule else ""
+            busy = false
+            showModeDialog = true
+        }
+    }
+''','''            pendingModuleName = if (uris.size == 1) firstModule else ""
+            pendingInfos = paths.map { p -> withContext(Dispatchers.IO) { KpmBridge.fileInfo(p) } }
+            busy = false
+            showModeDialog = true
+        }
+    }
+
+    fun startKpmFlash(isEmbed: Boolean, uris: List<Uri>, paths: List<String>, names: List<String>) {
+        scope.launch {
+            kpmRun = KpmFlashRun(isEmbed, names, "", FlashingStatus.FLASHING)
+            val result = withContext(Dispatchers.IO) {
+                val sb = StringBuilder()
+                var bad = false
+                if (isEmbed) {
+                    val r = try {
+                        KpmEmbed.embedMultiple(context, uris)
+                    } catch (t: Throwable) {
+                        "失败: ${t.message}"
+                    }
+                    sb.append(r)
+                    bad = r.contains("失败") || r.contains("Error", true) || r.contains("rror", true)
+                    paths.forEach { runCatching { File(it).delete() } }
+                } else {
+                    for ((idx, p) in paths.withIndex()) {
+                        val r = try {
+                            KpmBridge.load(p).ifBlank { "ok" }
+                        } catch (t: Throwable) {
+                            "第 ${idx + 1} 个加载失败: ${t.message}"
+                        }
+                        sb.append(r).append("\\n")
+                        if (r.contains("失败") || r.contains("Error", true) || r.contains("rror", true)) bad = true
+                        runCatching { File(p).delete() }
+                    }
+                }
+                sb.toString().trim() to bad
+            }
+            kpmRun = kpmRun?.copy(output = result.first, status = if (result.second) FlashingStatus.FAILED else FlashingStatus.SUCCESS)
+            refresh++
+        }
+    }
+''','stageMany + startKpmFlash')
+a=s.find('    if (showModeDialog) {')
+b=s.find('    val removing = embedUninstall', a)
+if a<0 or b<0: sys.exit('mode dialog bounds')
+newdlg='''    if (showModeDialog) {
+        KpmConfirmDialog(
+            infos = pendingInfos,
+            onDismiss = {
+                showModeDialog = false
+                pendingInfos = emptyList()
+                clearPending(true)
+            },
+            onLoad = {
+                showModeDialog = false
+                val ps = pendingPaths
+                val us = pendingUris
+                val names = pendingInfos.map { it.name.ifBlank { "内核模块" } }
+                pendingUris = emptyList()
+                pendingPaths = emptyList()
+                pendingInfos = emptyList()
+                pendingFileName = ""
+                pendingModuleName = ""
+                if (ps.isNotEmpty()) startKpmFlash(false, us, ps, names)
+            },
+            onEmbed = {
+                showModeDialog = false
+                val ps = pendingPaths
+                val us = pendingUris
+                val names = pendingInfos.map { it.name.ifBlank { "内核模块" } }
+                pendingUris = emptyList()
+                pendingPaths = emptyList()
+                pendingInfos = emptyList()
+                pendingFileName = ""
+                pendingModuleName = ""
+                if (us.isNotEmpty()) startKpmFlash(true, us, ps, names)
+            },
+        )
+    }
+
+    kpmRun?.let { run ->
+        KpmFlashOverlay(run = run, onBack = {
+            kpmRun = null
+            refresh++
+        })
+    }
+
+'''
+s=s[:a]+newdlg+s[b:]
+open(p,'w',encoding='utf-8').write(s)
+print('v203 all edits ok')
