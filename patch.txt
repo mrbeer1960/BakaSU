@@ -48235,3 +48235,604 @@ for new,old in restore:
     s=must(s,new,old,'restore '+old)
 open(zh,'w',encoding='utf-8').write(s)
 print('v220 ok')
+import sys, re
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v221 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+# ============ 1. KsuCli: remove sleep workaround, add runStreamResult ============
+p='common/src/main/java/org/bakasu/bakasu/data/shell/KsuCli.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''        return withNewRootShell {
+            val result = newJob().add(cmd).to(stdoutCallback, stderrCallback).exec()
+            // libsu closes this shell when the block returns; the output gobblers may still be
+            // draining the pipe. ksud prints its final error lines right before exiting, so give
+            // them a moment to reach the callbacks before the stream is closed.
+            try {
+                Thread.sleep(300)
+            } catch (_: InterruptedException) {
+            }
+            result
+        }''','''        return withNewRootShell {
+            newJob().add(cmd).to(stdoutCallback, stderrCallback).exec()
+        }''','remove sleep')
+s=must(s,'''    fun flashModule(''','''    fun runStreamResult(
+        cmd: String,
+        onStdout: (String) -> Unit,
+        onStderr: (String) -> Unit,
+    ): Int {
+        val direct = Executor { it.run() }
+        val stdoutCallback: CallbackList<String?> = object : CallbackList<String?>(direct, null) {
+            override fun onAddElement(s: String?) {
+                onStdout(s ?: "")
+            }
+        }
+        val stderrCallback: CallbackList<String?> = object : CallbackList<String?>(direct, null) {
+            override fun onAddElement(s: String?) {
+                onStderr(s ?: "")
+            }
+        }
+        return withNewRootShell {
+            newJob().add(cmd).to(stdoutCallback, stderrCallback).exec().code
+        }
+    }
+
+    fun flashModule(''','add runStreamResult')
+open(p,'w',encoding='utf-8').write(s)
+
+# ============ 2. KpmBridge: stream runner ============
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmBridge.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''    @Volatile
+    private var sharedRunner: ((String) -> Pair<Int, String>)? = null''','''    @Volatile
+    private var sharedRunner: ((String) -> Pair<Int, String>)? = null
+
+    @Volatile
+    private var streamRunner: ((String, (String) -> Unit, (String) -> Unit) -> Int)? = null''','streamRunner field')
+s=must(s,'''    fun attachSharedShell(runner: (String) -> Pair<Int, String>) {
+        sharedRunner = runner
+    }''','''    fun attachSharedShell(runner: (String) -> Pair<Int, String>) {
+        sharedRunner = runner
+    }
+
+    fun attachStreamRunner(runner: (String, (String) -> Unit, (String) -> Unit) -> Int) {
+        streamRunner = runner
+    }''','attachStreamRunner')
+s=must(s,'''    /** kpatch kpm <args>（root shell；直接调 kpatch，不再经 ksud 转发） */
+    private fun kpm(vararg args: String): Pair<Int, String> =
+        sh((listOf(KPATCH, "kpm") + args).joinToString(" "))''','''    /** kpatch kpm <args>（root shell；直接调 kpatch，不再经 ksud 转发） */
+    private fun kpm(vararg args: String): Pair<Int, String> =
+        sh((listOf(KPATCH, "kpm") + args).joinToString(" "))
+
+    /** 流式执行命令：每来一行回调一次，同时返回 (code, 合并输出) */
+    fun streamCmd(cmd: String, onLine: (String) -> Unit): Pair<Int, String> {
+        val runner = streamRunner
+        if (runner != null) {
+            val combined = StringBuilder()
+            val emit: (String) -> Unit = { line ->
+                combined.append(line).append("\\n")
+                onLine(line)
+            }
+            return try {
+                val rc = runner(cmd, emit, emit)
+                rc to combined.toString().trim()
+            } catch (t: Throwable) {
+                -1 to (t.message ?: "error")
+            }
+        }
+        val (rc, text) = sh(cmd)
+        text.lines().forEach { if (it.isNotEmpty()) onLine(it) }
+        return rc to text
+    }
+
+    fun loadStream(path: String, onLine: (String) -> Unit): Pair<Int, String> =
+        streamCmd((listOf(KPATCH, "kpm", "load", "'$path'")).joinToString(" "), onLine)''','streamCmd')
+open(p,'w',encoding='utf-8').write(s)
+
+# ============ 3. PlatformModules attach stream runner ============
+p='mobile/src/main/java/org/bakasu/bakasu/di/PlatformModules.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''        KpmBridge.attachSharedShell { cmd -> cli.runCmdResult(cmd) }''','''        KpmBridge.attachSharedShell { cmd -> cli.runCmdResult(cmd) }
+        KpmBridge.attachStreamRunner { cmd, out, err -> cli.runStreamResult(cmd, out, err) }''','attachStreamRunner DI')
+open(p,'w',encoding='utf-8').write(s)
+
+# ============ 4. KpmEmbed: streaming for embedMultiple ============
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmEmbed.kt'
+s=open(p,encoding='utf-8').read()
+old_funcs='''    /** 读取 boot 并解包（一次 shell 往返） */
+    private fun ddUnpack(dev: String): Pair<Int, String> =
+        sh("dd if=$dev of=$WORK/boot.img bs=1048576 2>&1 && cd $WORK && $MAGISKBOOT unpack boot.img 2>&1")
+
+    /** 清空工作目录 + 读取 boot 并解包（一次 shell 往返） */
+    private fun freshDdUnpack(dev: String): Pair<Int, String> =
+        sh("rm -rf $WORK && mkdir -p $WORK && dd if=$dev of=$WORK/boot.img bs=1048576 2>&1 && cd $WORK && $MAGISKBOOT unpack boot.img 2>&1")
+
+    /** 换入新 kernel，重打包并写回分区（一次 shell 往返） */
+    private fun finishWrite(dev: String): Pair<Int, String> =
+        sh("cd $WORK && mv -f kernel.new kernel && rm -f new-boot.img && $MAGISKBOOT repack boot.img new-boot.img 2>&1 && dd if=$WORK/new-boot.img of=$dev bs=1048576 2>&1 && sync && cd / && rm -rf $WORK")'''
+new_funcs='''    private fun runCmd(cmd: String, onLine: ((String) -> Unit)?): Pair<Int, String> =
+        if (onLine != null) KpmBridge.streamCmd(cmd, onLine) else sh(cmd)
+
+    /** 读取 boot 并解包（一次 shell 往返） */
+    private fun ddUnpack(dev: String, onLine: ((String) -> Unit)? = null): Pair<Int, String> =
+        runCmd("dd if=$dev of=$WORK/boot.img bs=1048576 2>&1 && cd $WORK && $MAGISKBOOT unpack boot.img 2>&1", onLine)
+
+    /** 清空工作目录 + 读取 boot 并解包（一次 shell 往返） */
+    private fun freshDdUnpack(dev: String, onLine: ((String) -> Unit)? = null): Pair<Int, String> =
+        runCmd("rm -rf $WORK && mkdir -p $WORK && dd if=$dev of=$WORK/boot.img bs=1048576 2>&1 && cd $WORK && $MAGISKBOOT unpack boot.img 2>&1", onLine)
+
+    /** 换入新 kernel，重打包并写回分区（一次 shell 往返） */
+    private fun finishWrite(dev: String, onLine: ((String) -> Unit)? = null): Pair<Int, String> =
+        runCmd("cd $WORK && mv -f kernel.new kernel && rm -f new-boot.img && $MAGISKBOOT repack boot.img new-boot.img 2>&1 && dd if=$WORK/new-boot.img of=$dev bs=1048576 2>&1 && sync && cd / && rm -rf $WORK", onLine)'''
+s=must(s,old_funcs,new_funcs,'KpmEmbed runCmd funcs')
+open(p,'w',encoding='utf-8').write(s)
+print('v221 part1 ok')
+
+# ============ 5. KpmEmbed embedMultiple streaming + steps cleanup ============
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmEmbed.kt'
+s=open(p,encoding='utf-8').read()
+a=s.index('    fun embedMultiple(')
+b=s.index('    /** 只修补内核', a)
+seg=s[a:b]
+def segmust(old,new,tag):
+    global seg
+    if old not in seg:
+        sys.exit('v221 miss: ' + tag)
+    seg=seg.replace(old,new,1)
+segmust('''    fun embedMultiple(context: Context, moduleUris: List<Uri>, onStep: (String) -> Unit = {}): String {''',
+'''    fun embedMultiple(
+        context: Context,
+        moduleUris: List<Uri>,
+        onStep: (String) -> Unit = {},
+        onFail: ((String, String) -> Unit)? = null,
+    ): String {''','embedMultiple signature')
+segmust('''        KpmBridge.ensureTools(context, listOf("kptools", "kpimg", "magiskboot"))
+            ?.let { return it }''','''        KpmBridge.ensureTools(context, listOf("kptools", "kpimg", "magiskboot"))
+            ?.let { msg ->
+                onFail?.invoke("tools", msg)
+                return if (onFail != null) log.toString() else msg
+            }''','embedMultiple ensureTools')
+segmust('''            } catch (t: Throwable) {
+                return "读取第 ${index + 1} 个文件失败：${t.message}"
+            }''','''            } catch (t: Throwable) {
+                val msg = "读取第 ${index + 1} 个文件失败：${t.message}"
+                onFail?.invoke("read", msg)
+                return if (onFail != null) log.toString() else msg
+            }''','embedMultiple read catch')
+segmust('''                } ?: return "读取第 ${index + 1} 个文件失败"''','''                } ?: run {
+                    val msg = "读取第 ${index + 1} 个文件失败"
+                    onFail?.invoke("read", msg)
+                    return if (onFail != null) log.toString() else msg
+                }''','embedMultiple read null')
+segmust('''        if (copied.first != 0) return log.toString() + "复制模块失败：${copied.second.take(300)}"
+        step("准备 $index 个模块")''','''        if (copied.first != 0) {
+            onFail?.invoke("copy", copied.second.take(300))
+            return if (onFail != null) log.toString() else log.toString() + "复制模块失败：${copied.second.take(300)}"
+        }''','embedMultiple copy fail/no prep step')
+segmust('''        val front = ddUnpack(dev)
+        step("读取 boot + 解包：code=${front.first}")
+        if (front.first != 0) {
+            return log.toString() + "读取/解包失败：${front.second.take(400)}"
+        }''','''        val front = ddUnpack(dev, onStep)
+        if (front.first != 0) {
+            onFail?.invoke("unpack", front.second.take(400))
+            return if (onFail != null) log.toString() else log.toString() + "读取/解包失败：${front.second.take(400)}"
+        }''','embedMultiple unpack stream')
+segmust('''        if (existingMulti.isNotEmpty()) step("现有嵌入：" + existingMulti.joinToString(", ") { it.first })
+        val r = sh("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepMulti $extraArgs -o kernel.new 2>&1")
+        step("打补丁 + 嵌入：code=${r.first}")
+        if (r.first != 0 || !exists("$WORK/kernel.new")) {
+            return log.toString() + "打补丁失败：${r.second.takeLast(600)}"
+        }
+
+        val tail = finishWrite(dev)
+        step("重打包 + 写入：code=${tail.first}")
+        if (tail.first != 0) {
+            return log.toString() + "重打包/写入失败：${tail.second.take(400)}"
+        }''','''        val r = KpmBridge.streamCmd("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepMulti $extraArgs -o kernel.new 2>&1", onStep)
+        if (r.first != 0 || !exists("$WORK/kernel.new")) {
+            onFail?.invoke("patch", r.second.takeLast(600))
+            return if (onFail != null) log.toString() else log.toString() + "打补丁失败：${r.second.takeLast(600)}"
+        }
+
+        val tail = finishWrite(dev, onStep)
+        if (tail.first != 0) {
+            onFail?.invoke("write", tail.second.take(400))
+            return if (onFail != null) log.toString() else log.toString() + "重打包/写入失败：${tail.second.take(400)}"
+        }''','embedMultiple patch/write stream')
+s=s[:a]+seg+s[b:]
+open(p,'w',encoding='utf-8').write(s)
+print('v221 part2 ok')
+
+# ============ 6. FlashViewModel: CompletionLevel + failedLevel ============
+p='common/src/main/java/org/bakasu/bakasu/ui/viewmodel/FlashViewModel.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''enum class FlashingStatus(@param:StringRes val resId: Int) {''','''enum class CompletionLevel { SUCCESS, WARNING, FATAL }
+
+enum class FlashingStatus(@param:StringRes val resId: Int) {''','CompletionLevel enum')
+s=must(s,'''    val successTitleText: String? = null,
+    val failedTitleText: String? = null,
+)''','''    val successTitleText: String? = null,
+    val failedTitleText: String? = null,
+    val failedLevel: CompletionLevel = CompletionLevel.WARNING,
+)''','FlashState failedLevel')
+open(p,'w',encoding='utf-8').write(s)
+
+# ============ 7. FlashOutputScreen: 3-state icon ============
+p='mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'import androidx.compose.foundation.layout.Arrangement','import androidx.compose.foundation.background\nimport androidx.compose.foundation.layout.Arrangement','import background')
+s=must(s,'import androidx.compose.foundation.layout.width','import androidx.compose.foundation.layout.width\nimport androidx.compose.foundation.shape.CircleShape','import CircleShape')
+s=must(s,'import androidx.compose.material.icons.filled.CheckCircle','import androidx.compose.material.icons.filled.Check\nimport androidx.compose.material.icons.filled.CheckCircle\nimport androidx.compose.material.icons.filled.Close\nimport androidx.compose.material.icons.filled.PriorityHigh','icons')
+s=must(s,'import androidx.compose.ui.res.vectorResource','import androidx.compose.ui.draw.clip\nimport androidx.compose.ui.res.vectorResource','clip import')
+s=must(s,'import org.bakasu.bakasu.ui.viewmodel.FlashState','import org.bakasu.bakasu.ui.viewmodel.CompletionLevel\nimport org.bakasu.bakasu.ui.viewmodel.FlashState','CompletionLevel import')
+s=must(s,'''                        OperationCompletionCard(
+                            title = titleText,
+                            failed = failed,
+                            backgroundEnabled = cardBackgroundEnabled,
+                        )''','''                        OperationCompletionCard(
+                            title = titleText,
+                            failed = failed,
+                            backgroundEnabled = cardBackgroundEnabled,
+                            level = if (failed) state.failedLevel else CompletionLevel.SUCCESS,
+                        )''','card call level')
+old_card='''internal fun OperationCompletionCard(
+    title: String,
+    failed: Boolean,
+    backgroundEnabled: Boolean = true,
+    icon: ImageVector = if (failed) Icons.Filled.Error else Icons.Filled.CheckCircle,
+) {
+    val accent = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary'''
+new_card='''internal fun OperationCompletionCard(
+    title: String,
+    failed: Boolean,
+    backgroundEnabled: Boolean = true,
+    icon: ImageVector = if (failed) Icons.Filled.Error else Icons.Filled.CheckCircle,
+    level: CompletionLevel? = null,
+) {
+    val accent = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary'''
+s=must(s,old_card,new_card,'card signature')
+old_icon='''            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(20.dp),
+            )'''
+new_icon='''            if (level != null) {
+                val bg = when (level) {
+                    CompletionLevel.SUCCESS -> Color(0xFF4CAF50)
+                    CompletionLevel.WARNING -> Color(0xFFFFC107)
+                    CompletionLevel.FATAL -> Color(0xFFF44336)
+                }
+                val glyph = when (level) {
+                    CompletionLevel.SUCCESS -> Icons.Filled.Check
+                    CompletionLevel.WARNING -> Icons.Filled.PriorityHigh
+                    CompletionLevel.FATAL -> Icons.Filled.Close
+                }
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(bg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = glyph,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp),
+                )
+            }'''
+s=must(s,old_icon,new_icon,'card icon')
+open(p,'w',encoding='utf-8').write(s)
+
+# ============ 8. Flash.kt: revert delayed snapshot, add fatal level ============
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/Flash.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'    var cardRawText by rememberSaveable { mutableStateOf("") }\n','','remove cardRawText')
+s=must(s,'''    LaunchedEffect(flashUiState.flashingStatus, resultCode) {
+        if (flashUiState.flashingStatus == FlashingStatus.FLASHING) {
+            cardRawText = ""
+            return@LaunchedEffect
+        }
+
+        viewModel.dispatch(ModuleUiAction.MarkNeedRefresh)
+        viewModel.dispatch(ModuleUiAction.Refresh())
+        if (flashIt is FlashIt.FlashModule || flashIt is FlashIt.FlashModules || flashIt is FlashIt.FlashModuleUpdate) {
+            delay(300)
+            cardRawText = logContent.toString()
+        }
+    }''','''    LaunchedEffect(flashUiState.flashingStatus) {
+        if (flashUiState.flashingStatus == FlashingStatus.FLASHING) return@LaunchedEffect
+
+        viewModel.dispatch(ModuleUiAction.MarkNeedRefresh)
+        viewModel.dispatch(ModuleUiAction.Refresh())
+    }''','restore effect')
+s=must(s,'    val rawLogText = cardRawText.ifEmpty { logContent.toString() }','    val rawLogText = logContent.toString()','rawLogText source')
+s=must(s,'''    val moduleFailedText = if (isModuleFlow) when {''','''    var moduleFailedFatal = false
+    val moduleFailedText = if (isModuleFlow) when {''','fatal var')
+s=must(s,'''        else -> stringResource(R.string.module_flash_failed_code, resultCode)
+    } else null''','''        else -> {
+            moduleFailedFatal = true
+            stringResource(R.string.module_flash_failed_code, resultCode)
+        }
+    } else null''','fatal else')
+s=must(s,'''            successTitleText = moduleSuccessText,
+            failedTitleText = moduleFailedText,''','''            successTitleText = moduleSuccessText,
+            failedTitleText = moduleFailedText,
+            failedLevel = if (moduleFailedFatal) CompletionLevel.FATAL else CompletionLevel.WARNING,''','failedLevel pass')
+s=must(s,'import org.bakasu.bakasu.ui.viewmodel.FlashState','import org.bakasu.bakasu.ui.viewmodel.CompletionLevel\nimport org.bakasu.bakasu.ui.viewmodel.FlashState','Flash import CompletionLevel')
+open(p,'w',encoding='utf-8').write(s)
+print('v221 part3 ok')
+
+# ============ 9. KpmPage startKpmFlash: streaming load/embed + fail classification ============
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+a=s.index('    fun startKpmFlash(')
+b=s.index('    fun clearPending(', a)
+new_start='''    fun startKpmFlash(isEmbed: Boolean, uris: List<Uri>, paths: List<String>, names: List<String>) {
+        scope.launch {
+            kpmRun = KpmFlashRun(isEmbed, names, "", FlashingStatus.FLASHING)
+            val sb = StringBuilder()
+            var finished = false
+            fun publish(text: String) {
+                scope.launch {
+                    if (!finished) kpmRun = kpmRun?.copy(output = text)
+                }
+            }
+            var failTitleRes: Int? = null
+            var failFatal = false
+            val result = withContext(Dispatchers.IO) {
+                var bad = false
+                var finalText = ""
+                if (isEmbed) {
+                    var failStage: String? = null
+                    var failDetail = ""
+                    val r = try {
+                        KpmEmbed.embedMultiple(
+                            context,
+                            uris,
+                            onStep = { msg ->
+                                sb.append(msg).append("\\n")
+                                publish(sb.toString().trim())
+                            },
+                            onFail = { stage, detail ->
+                                failStage = stage
+                                failDetail = detail
+                            },
+                        )
+                    } catch (t: Throwable) {
+                        failStage = "exception"
+                        failDetail = t.message ?: t.toString()
+                        ""
+                    }
+                    finalText = if (r.isNotBlank()) r.trim() else sb.toString().trim()
+                    if (failStage != null || finalText.contains("失败")) {
+                        bad = true
+                        failTitleRes = when (failStage) {
+                            "tools" -> R.string.kpm_flash_failed_embed_tools
+                            "read" -> R.string.kpm_flash_failed_embed_read
+                            "copy" -> R.string.kpm_flash_failed_embed_copy
+                            "unpack" -> R.string.kpm_flash_failed_embed_unpack
+                            "patch" -> R.string.kpm_flash_failed_embed_patch
+                            "write" -> R.string.kpm_flash_failed_embed_write
+                            else -> null
+                        }
+                        if (failTitleRes == null) {
+                            failFatal = true
+                            failTitleRes = R.string.kpm_flash_failed
+                            val detail = failDetail.trim()
+                            if (detail.isNotEmpty()) {
+                                finalText = if (finalText.isBlank()) detail else finalText + "\\n" + detail
+                            }
+                        }
+                    }
+                    paths.forEach { runCatching { File(it).delete() } }
+                } else {
+                    for ((idx, p) in paths.withIndex()) {
+                        val startLen = sb.length
+                        var failMsg: String? = null
+                        val res = try {
+                            KpmBridge.loadStream(p) { line ->
+                                sb.append(line).append("\\n")
+                                publish(sb.toString().trim())
+                            }
+                        } catch (t: Throwable) {
+                            failMsg = "第 ${idx + 1} 个加载失败: ${t.message}"
+                            -1 to ""
+                        }
+                        val rc = res.first
+                        val text = res.second
+                        if (failMsg != null) {
+                            sb.append(failMsg).append("\\n")
+                        } else if (sb.length == startLen) {
+                            sb.append(if (rc == 0) text.ifBlank { "ok" } else "失败(code=$rc)").append("\\n")
+                        }
+                        publish(sb.toString().trim())
+                        if (rc != 0 || failMsg != null) {
+                            bad = true
+                            if (failTitleRes == null || failTitleRes == R.string.kpm_flash_failed_load) {
+                                failTitleRes = when {
+                                    sb.contains("not found") || sb.contains("No such file") -> R.string.kpm_flash_failed_load_missing
+                                    sb.contains("invalid", true) || sb.contains("Invalid") -> R.string.kpm_flash_failed_load_invalid
+                                    else -> R.string.kpm_flash_failed_load
+                                }
+                            }
+                        }
+                        runCatching { File(p).delete() }
+                    }
+                    finalText = sb.toString().trim()
+                }
+                finalText to bad
+            }
+            finished = true
+            kpmRun = kpmRun?.copy(
+                output = result.first,
+                status = if (result.second) FlashingStatus.FAILED else FlashingStatus.SUCCESS,
+                failTitleRes = failTitleRes,
+                failFatal = failFatal,
+            )
+            refresh++
+        }
+    }
+
+'''
+s=s[:a]+new_start+s[b:]
+open(p,'w',encoding='utf-8').write(s)
+
+# ============ 10. KpmFlashUi: run fields + 3-state card ============
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmFlashUi.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''data class KpmFlashRun(
+    val embed: Boolean,
+    val names: List<String>,
+    val output: String,
+    val status: FlashingStatus,
+)''','''data class KpmFlashRun(
+    val embed: Boolean,
+    val names: List<String>,
+    val output: String,
+    val status: FlashingStatus,
+    val failTitleRes: Int? = null,
+    val failFatal: Boolean = false,
+)''','KpmFlashRun fields')
+s=must(s,'import org.bakasu.bakasu.ui.viewmodel.FlashState','import org.bakasu.bakasu.ui.viewmodel.CompletionLevel\nimport org.bakasu.bakasu.ui.viewmodel.FlashState','KpmFlashUi import')
+s=must(s,'''    val state = FlashState(
+        status = run.status,
+        output = log,
+        successTitleRes = R.string.kpm_flash_complete,
+        failedTitleRes = R.string.kpm_flash_failed,
+    )''','''    val successTitle = stringResource(R.string.kpm_flash_complete)
+    val failedTitle = stringResource(run.failTitleRes ?: R.string.kpm_flash_failed)
+    val state = FlashState(
+        status = run.status,
+        output = log,
+        successTitleRes = R.string.kpm_flash_complete,
+        failedTitleRes = R.string.kpm_flash_failed,
+        successTitleText = successTitle,
+        failedTitleText = failedTitle,
+        failedLevel = if (run.failFatal) CompletionLevel.FATAL else CompletionLevel.WARNING,
+    )''','KpmFlashOverlay state')
+open(p,'w',encoding='utf-8').write(s)
+print('v221 part4 ok')
+
+# ============ 11. strings ============
+def set_string(path, name, value):
+    txt=open(path,encoding='utf-8').read()
+    pat=re.compile(r'<string name="'+re.escape(name)+r'">.*?</string>')
+    if not pat.search(txt):
+        sys.exit('v221 miss string: '+name+' in '+path)
+    txt=pat.sub(lambda m: '<string name="'+name+'">'+value+'</string>', txt, count=1)
+    open(path,'w',encoding='utf-8').write(txt)
+
+def add_strings_after(path, after_name, entries):
+    txt=open(path,encoding='utf-8').read()
+    pat=re.compile(r'(<string name="'+re.escape(after_name)+r'">.*?</string>)')
+    m=pat.search(txt)
+    if not m:
+        sys.exit('v221 miss anchor: '+after_name)
+    block=m.group(1)+'\n'+'\n'.join('    <string name="'+k+'">'+v+'</string>' for k,v in entries)
+    txt=txt[:m.start(1)]+block+txt[m.end(1):]
+    open(path,'w',encoding='utf-8').write(txt)
+
+zh='common/src/main/res/values-zh-rCN/strings.xml'
+zh_map={
+ 'module_flash_complete':'系统模块',
+ 'module_flash_failed':'系统模块',
+ 'module_flash_complete_no_reboot':'系统模块（无需重启）',
+ 'module_flash_complete_preinit':'系统模块（预初始化未生效）',
+ 'metamodule_flash_complete':'元模块',
+ 'module_flash_failed_booting':'系统模块（系统尚未启动完成）',
+ 'module_flash_failed_invalid_archive':'系统模块（安装包无效）',
+ 'module_flash_failed_no_id':'系统模块（module.prop 缺少 id）',
+ 'module_flash_failed_invalid_id':'系统模块（模块 ID 不合法）',
+ 'module_flash_failed_metamodule_blocked':'系统模块（装完元模块需重启）',
+ 'metamodule_flash_failed_exists':'元模块（已存在另一个元模块）',
+ 'module_flash_failed_script':'系统模块（安装脚本执行失败）',
+ 'module_flash_failed_code':'系统模块（错误代码 %1$d）',
+ 'module_flash_failed_assets':'系统模块（内置工具释放失败）',
+ 'module_flash_failed_workdir':'系统模块（工作目录创建失败）',
+ 'module_flash_failed_bindir':'系统模块（工具目录创建失败）',
+ 'module_flash_failed_moduledir_create':'系统模块（模块目录创建失败）',
+ 'module_flash_failed_moduledir_open':'系统模块（模块目录访问失败）',
+ 'module_flash_failed_moduledir_chmod':'系统模块（模块目录权限设置失败）',
+ 'module_flash_failed_realpath':'系统模块（安装包路径无效）',
+ 'module_flash_failed_not_found':'系统模块（找不到安装包）',
+ 'module_flash_failed_permission':'系统模块（没有访问权限）',
+ 'module_flash_failed_no_prop':'系统模块（安装包里缺少 module.prop）',
+ 'module_flash_failed_extract':'系统模块（解压失败）',
+ 'module_flash_failed_metainstall_read':'系统模块（元模块安装脚本读取失败）',
+ 'module_flash_failed_metamount_script':'系统模块（元模块挂载脚本执行失败）',
+ 'module_flash_failed_metauninstall_script':'系统模块（元模块卸载脚本执行失败）',
+ 'module_flash_failed_metasymlink':'系统模块（元模块链接操作失败）',
+ 'kpm_flash_complete':'内核模块',
+ 'kpm_flash_failed':'内核模块（未知错误）',
+}
+for k,v in zh_map.items(): set_string(zh,k,v)
+add_strings_after(zh,'kpm_flash_failed',[
+ ('kpm_flash_failed_load','内核模块（加载失败）'),
+ ('kpm_flash_failed_load_missing','内核模块（加载失败：找不到文件）'),
+ ('kpm_flash_failed_load_invalid','内核模块（加载失败：模块无效）'),
+ ('kpm_flash_failed_embed_tools','内核模块（嵌入失败：工具释放失败）'),
+ ('kpm_flash_failed_embed_read','内核模块（嵌入失败：读取模块失败）'),
+ ('kpm_flash_failed_embed_copy','内核模块（嵌入失败：复制模块失败）'),
+ ('kpm_flash_failed_embed_unpack','内核模块（嵌入失败：解包失败）'),
+ ('kpm_flash_failed_embed_patch','内核模块（嵌入失败：打补丁失败）'),
+ ('kpm_flash_failed_embed_write','内核模块（嵌入失败：写入失败）'),
+])
+
+en='common/src/main/res/values/strings.xml'
+en_map={
+ 'module_flash_complete':'System module',
+ 'module_flash_failed':'System module',
+ 'module_flash_complete_no_reboot':'System module (no reboot)',
+ 'module_flash_complete_preinit':'System module (preinit inactive)',
+ 'metamodule_flash_complete':'Metamodule',
+ 'module_flash_failed_booting':'System module (system not booted)',
+ 'module_flash_failed_invalid_archive':'System module (invalid archive)',
+ 'module_flash_failed_no_id':'System module (module.prop missing id)',
+ 'module_flash_failed_invalid_id':'System module (invalid module ID)',
+ 'module_flash_failed_metamodule_blocked':'System module (metamodule needs reboot)',
+ 'metamodule_flash_failed_exists':'Metamodule (another already installed)',
+ 'module_flash_failed_script':'System module (install script failed)',
+ 'module_flash_failed_code':'System module (error code %1$d)',
+ 'module_flash_failed_assets':'System module (tool extract failed)',
+ 'module_flash_failed_workdir':'System module (working dir failed)',
+ 'module_flash_failed_bindir':'System module (tools dir failed)',
+ 'module_flash_failed_moduledir_create':'System module (module dir failed)',
+ 'module_flash_failed_moduledir_open':'System module (module dir access failed)',
+ 'module_flash_failed_moduledir_chmod':'System module (module dir permission failed)',
+ 'module_flash_failed_realpath':'System module (invalid archive path)',
+ 'module_flash_failed_not_found':'System module (archive not found)',
+ 'module_flash_failed_permission':'System module (permission denied)',
+ 'module_flash_failed_no_prop':'System module (module.prop missing)',
+ 'module_flash_failed_extract':'System module (extract failed)',
+ 'module_flash_failed_metainstall_read':'System module (metamodule install script failed)',
+ 'module_flash_failed_metamount_script':'System module (metamodule mount script failed)',
+ 'module_flash_failed_metauninstall_script':'System module (metamodule uninstall script failed)',
+ 'module_flash_failed_metasymlink':'System module (metamodule link failed)',
+ 'kpm_flash_complete':'Kernel module',
+ 'kpm_flash_failed':'Kernel module (unknown error)',
+}
+for k,v in en_map.items(): set_string(en,k,v)
+add_strings_after(en,'kpm_flash_failed',[
+ ('kpm_flash_failed_load','Kernel module (load failed)'),
+ ('kpm_flash_failed_load_missing','Kernel module (load failed: file not found)'),
+ ('kpm_flash_failed_load_invalid','Kernel module (load failed: invalid module)'),
+ ('kpm_flash_failed_embed_tools','Kernel module (embed failed: tools extract)'),
+ ('kpm_flash_failed_embed_read','Kernel module (embed failed: read module)'),
+ ('kpm_flash_failed_embed_copy','Kernel module (embed failed: copy module)'),
+ ('kpm_flash_failed_embed_unpack','Kernel module (embed failed: unpack)'),
+ ('kpm_flash_failed_embed_patch','Kernel module (embed failed: patch)'),
+ ('kpm_flash_failed_embed_write','Kernel module (embed failed: write)'),
+])
+print('v221 part5 ok')
