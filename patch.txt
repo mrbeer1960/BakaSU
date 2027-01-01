@@ -49069,3 +49069,51 @@ open(base+'ic_completion_success.xml','w',encoding='utf-8').write(vector('#FF4CA
 open(base+'ic_completion_warning.xml','w',encoding='utf-8').write(vector('#FFFFC107',err_glyphs))
 open(base+'ic_completion_fatal.xml','w',encoding='utf-8').write(vector('#FFF44336',[cancel_glyph]))
 print('v225 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v226 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+# 1) text color follows completion level fixed color
+p='mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''    val accent = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
+
+    CatalogCard(''','''    val accent = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
+    val textColor = when (level) {
+        CompletionLevel.SUCCESS -> Color(0xFF4CAF50)
+        CompletionLevel.WARNING -> Color(0xFFFFC107)
+        CompletionLevel.FATAL -> Color(0xFFF44336)
+        null -> accent
+    }
+
+    CatalogCard(''','textColor')
+s=must(s,'''            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = accent,
+                maxLines = 1,''','''            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = textColor,
+                maxLines = 1,''','text uses textColor')
+open(p,'w',encoding='utf-8').write(s)
+
+# 2) load: if kpatch load prints nothing on success, stream real output of `kpatch kpm list`
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmBridge.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''    fun loadStream(path: String, onLine: (String) -> Unit): Pair<Int, String> =
+        streamCmd((listOf(KPATCH, "kpm", "load", "'$path'")).joinToString(" "), onLine)''','''    fun loadStream(path: String, onLine: (String) -> Unit): Pair<Int, String> {
+        val res = streamCmd((listOf(KPATCH, "kpm", "load", "'$path'")).joinToString(" "), onLine)
+        if (res.first == 0 && res.second.isBlank()) {
+            // kpatch kpm load is silent on success; show the real output of `kpm list` as process log
+            val list = streamCmd("$KPATCH kpm list", onLine)
+            return res.first to list.second
+        }
+        return res
+    }''','loadStream list fallback')
+open(p,'w',encoding='utf-8').write(s)
+print('v226 ok')
