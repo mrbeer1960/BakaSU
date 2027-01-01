@@ -49213,3 +49213,35 @@ new='''                        var failMsg: String? = null
 s=must(s,old,new,'load raw classification')
 open(p,'w',encoding='utf-8').write(s)
 print('v227 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v228 miss: ' + tag)
+    return s.replace(old, new, 1)
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+old='''            onLoad = {
+                showModeDialog = false
+                val ps = pendingPaths
+                val us = pendingUris
+                val names = pendingInfos.map { it.name.ifBlank { "内核模块" } }
+                pendingUris = emptyList()
+                pendingPaths = emptyList()
+                pendingInfos = emptyList()
+                pendingFileName = ""
+                pendingModuleName = ""
+                if (ps.isNotEmpty()) startKpmFlash(false, us, ps, names)
+            },'''
+new='''            onLoad = {
+                showModeDialog = false
+                val ps = pendingPaths
+                pendingUris = emptyList()
+                pendingPaths = emptyList()
+                pendingInfos = emptyList()
+                pendingFileName = ""
+                pendingModuleName = ""
+                if (ps.isNotEmpty()) doLoadMany(ps)
+            },'''
+s=must(s,old,new,'onLoad uses doLoadMany')
+open(p,'w',encoding='utf-8').write(s)
+print('v228 ok')
