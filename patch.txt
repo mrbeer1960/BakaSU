@@ -49117,3 +49117,99 @@ s=must(s,'''    fun loadStream(path: String, onLine: (String) -> Unit): Pair<Int
     }''','loadStream list fallback')
 open(p,'w',encoding='utf-8').write(s)
 print('v226 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v227 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+# 1) KpmBridge.loadStream: back to simple streaming (kpatch now prints process/error output)
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmBridge.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''    fun loadStream(path: String, onLine: (String) -> Unit): Pair<Int, String> {
+        val res = streamCmd((listOf(KPATCH, "kpm", "load", "'$path'")).joinToString(" "), onLine)
+        if (res.first == 0 && res.second.isBlank()) {
+            // kpatch kpm load is silent on success; show the real output of `kpm list` as process log
+            val list = streamCmd("$KPATCH kpm list", onLine)
+            return res.first to list.second
+        }
+        return res
+    }''','''    fun loadStream(path: String, onLine: (String) -> Unit): Pair<Int, String> =
+        streamCmd((listOf(KPATCH, "kpm", "load", "'$path'")).joinToString(" "), onLine)''','loadStream simple')
+open(p,'w',encoding='utf-8').write(s)
+
+# 2) KpmPage load loop: use raw output for classification, hide recognized English error lines from log
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+old='''                        var failMsg: String? = null
+                        val res = try {
+                            KpmBridge.loadStream(p) { line ->
+                                sb.append(line).append("\\n")
+                                publish(sb.toString().trim())
+                            }
+                        } catch (t: Throwable) {
+                            failMsg = t.message ?: t.toString()
+                            -1 to ""
+                        }
+                        val rc = res.first
+                        publish(sb.toString().trim())
+                        if (rc != 0 || failMsg != null) {
+                            bad = true
+                            if (failTitleRes == null || failTitleRes == R.string.kpm_flash_failed_load) {
+                                failTitleRes = when {
+                                    sb.contains("not found") || sb.contains("No such file") -> R.string.kpm_flash_failed_load_missing
+                                    sb.contains("invalid", true) -> R.string.kpm_flash_failed_load_invalid
+                                    else -> null
+                                }
+                            }
+                            if (failTitleRes == null) {
+                                failFatal = true
+                                failTitleRes = R.string.kpm_flash_failed
+                                val detail = failMsg?.trim().orEmpty()
+                                if (detail.isNotEmpty() && !sb.contains(detail)) {
+                                    sb.append(detail).append("\\n")
+                                    publish(sb.toString().trim())
+                                }
+                            }
+                        }'''
+new='''                        var failMsg: String? = null
+                        val raw = StringBuilder()
+                        val res = try {
+                            KpmBridge.loadStream(p) { line ->
+                                raw.append(line).append("\\n")
+                                val t = line.trim()
+                                if (t != "module path does not exist" && t != "invalid module") {
+                                    sb.append(line).append("\\n")
+                                    publish(sb.toString().trim())
+                                }
+                            }
+                        } catch (t: Throwable) {
+                            failMsg = t.message ?: t.toString()
+                            -1 to ""
+                        }
+                        val rc = res.first
+                        val rawText = raw.toString()
+                        publish(sb.toString().trim())
+                        if (rc != 0 || failMsg != null) {
+                            bad = true
+                            if (failTitleRes == null || failTitleRes == R.string.kpm_flash_failed_load) {
+                                failTitleRes = when {
+                                    rawText.contains("not found") || rawText.contains("No such file") ||
+                                        rawText.contains("does not exist") -> R.string.kpm_flash_failed_load_missing
+                                    rawText.contains("invalid", true) -> R.string.kpm_flash_failed_load_invalid
+                                    else -> null
+                                }
+                            }
+                            if (failTitleRes == null) {
+                                failFatal = true
+                                failTitleRes = R.string.kpm_flash_failed
+                                val detail = failMsg?.trim().orEmpty()
+                                if (detail.isNotEmpty() && !sb.contains(detail)) {
+                                    sb.append(detail).append("\\n")
+                                    publish(sb.toString().trim())
+                                }
+                            }
+                        }'''
+s=must(s,old,new,'load raw classification')
+open(p,'w',encoding='utf-8').write(s)
+print('v227 ok')
