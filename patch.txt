@@ -48871,3 +48871,92 @@ em={
 }
 for k,v in em.items(): set_string(en,k,v)
 print('v222 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v223 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmEmbed.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'        val front = ddUnpack(dev, onStep)','        val front = ddUnpack(dev) { step(it) }','ddUnpack stream step')
+s=must(s,'        val r = KpmBridge.streamCmd("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepMulti $extraArgs -o kernel.new 2>&1", onStep)','        val r = KpmBridge.streamCmd("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepMulti $extraArgs -o kernel.new 2>&1") { step(it) }','kptools stream step')
+s=must(s,'        val tail = finishWrite(dev, onStep)','        val tail = finishWrite(dev) { step(it) }','finishWrite stream step')
+open(p,'w',encoding='utf-8').write(s)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+old='''                        var failMsg: String? = null
+                        val res = try {
+                            KpmBridge.loadStream(p) { line ->
+                                sb.append(line).append("\\n")
+                                publish(sb.toString().trim())
+                            }
+                        } catch (t: Throwable) {
+                            failMsg = "第 ${idx + 1} 个加载失败: ${t.message}"
+                            -1 to ""
+                        }
+                        val rc = res.first
+                        val text = res.second
+                        if (failMsg != null) {
+                            sb.append(failMsg).append("\\n")
+                        } else if (sb.length == startLen) {
+                            sb.append(if (rc == 0) text.ifBlank { "ok" } else "失败(code=$rc)").append("\\n")
+                        }
+                        publish(sb.toString().trim())
+                        if (rc != 0 || failMsg != null) {
+                            bad = true
+                            if (failTitleRes == null || failTitleRes == R.string.kpm_flash_failed_load) {
+                                failTitleRes = when {
+                                    sb.contains("not found") || sb.contains("No such file") -> R.string.kpm_flash_failed_load_missing
+                                    sb.contains("invalid", true) || sb.contains("Invalid") -> R.string.kpm_flash_failed_load_invalid
+                                    else -> R.string.kpm_flash_failed_load
+                                }
+                            }
+                        }'''
+new='''                        var failMsg: String? = null
+                        val res = try {
+                            KpmBridge.loadStream(p) { line ->
+                                sb.append(line).append("\\n")
+                                publish(sb.toString().trim())
+                            }
+                        } catch (t: Throwable) {
+                            failMsg = t.message ?: t.toString()
+                            -1 to ""
+                        }
+                        val rc = res.first
+                        publish(sb.toString().trim())
+                        if (rc != 0 || failMsg != null) {
+                            bad = true
+                            if (failTitleRes == null || failTitleRes == R.string.kpm_flash_failed_load) {
+                                failTitleRes = when {
+                                    sb.contains("not found") || sb.contains("No such file") -> R.string.kpm_flash_failed_load_missing
+                                    sb.contains("invalid", true) -> R.string.kpm_flash_failed_load_invalid
+                                    else -> null
+                                }
+                            }
+                            if (failTitleRes == null) {
+                                failFatal = true
+                                failTitleRes = R.string.kpm_flash_failed
+                                val detail = failMsg?.trim().orEmpty()
+                                if (detail.isNotEmpty() && !sb.contains(detail)) {
+                                    sb.append(detail).append("\\n")
+                                    publish(sb.toString().trim())
+                                }
+                            }
+                        }'''
+s=must(s,old,new,'load loop tail removal')
+# remove unused startLen variable
+s=must(s,'''                    for ((idx, p) in paths.withIndex()) {
+                        val startLen = sb.length
+                        var failMsg''','''                    for ((idx, p) in paths.withIndex()) {
+                        var failMsg''','remove startLen')
+open(p,'w',encoding='utf-8').write(s)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''                        tint = Color.White,
+                        modifier = Modifier.size(14.dp),''','''                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),''','icon size 20dp')
+open(p,'w',encoding='utf-8').write(s)
+print('v223 ok')
