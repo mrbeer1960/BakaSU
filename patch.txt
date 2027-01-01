@@ -48960,3 +48960,84 @@ s=must(s,'''                        tint = Color.White,
                         modifier = Modifier.size(20.dp),''','icon size 20dp')
 open(p,'w',encoding='utf-8').write(s)
 print('v223 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v224 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+def vector(color, glyphs):
+    body = '\n'.join(f'    <path\n        android:fillColor="#FFFFFFFF"\n        android:pathData="{g}" />' for g in glyphs)
+    return f'''<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="{color}"
+        android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2z" />
+{body}
+</vector>
+'''
+circle_ok = "M10,17L5,12l1.41,-1.41L10,14.17l7.59,-7.59L19,8l-9,9z"
+err_glyphs = ["M13,17h-2v-2h2v2z", "M13,13h-2V7h2v6z"]
+cancel_glyph = "M17,15.59L15.59,17 12,13.41 8.41,17 7,15.59 10.59,12 7,8.41 8.41,7 12,10.59 15.59,7 17,8.41 13.41,12z"
+base='mobile/src/main/res/drawable/'
+import os
+os.makedirs(base, exist_ok=True)
+open(base+'ic_completion_success.xml','w',encoding='utf-8').write(vector('#FF4CAF50',[circle_ok]))
+open(base+'ic_completion_warning.xml','w',encoding='utf-8').write(vector('#FFFFC107',err_glyphs))
+open(base+'ic_completion_fatal.xml','w',encoding='utf-8').write(vector('#FFF44336',[cancel_glyph]))
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/component/FlashOutputScreen.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'import androidx.compose.ui.res.vectorResource','import androidx.compose.ui.res.painterResource\nimport androidx.compose.ui.res.vectorResource','painterResource import')
+old='''            if (level != null) {
+                val bg = when (level) {
+                    CompletionLevel.SUCCESS -> Color(0xFF4CAF50)
+                    CompletionLevel.WARNING -> Color(0xFFFFC107)
+                    CompletionLevel.FATAL -> Color(0xFFF44336)
+                }
+                val glyph = when (level) {
+                    CompletionLevel.SUCCESS -> Icons.Filled.Check
+                    CompletionLevel.WARNING -> Icons.Filled.PriorityHigh
+                    CompletionLevel.FATAL -> Icons.Filled.Close
+                }
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(bg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = glyph,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            } else {'''
+new='''            if (level != null) {
+                val iconRes = when (level) {
+                    CompletionLevel.SUCCESS -> R.drawable.ic_completion_success
+                    CompletionLevel.WARNING -> R.drawable.ic_completion_warning
+                    CompletionLevel.FATAL -> R.drawable.ic_completion_fatal
+                }
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {'''
+s=must(s,old,new,'level icon vector')
+open(p,'w',encoding='utf-8').write(s)
+
+# KPM log trailing newline to match system module bottom blank
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmFlashUi.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''    val log = "$installingLine\\n\\n" + BAKASU_BANNER + "\\n" + run.output''','''    val log = "$installingLine\\n\\n" + BAKASU_BANNER + "\\n" + if (run.output.isEmpty()) run.output else run.output + "\\n"''','kpm trailing newline')
+open(p,'w',encoding='utf-8').write(s)
+print('v224 ok')
