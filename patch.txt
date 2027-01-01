@@ -49245,3 +49245,124 @@ new='''            onLoad = {
 s=must(s,old,new,'onLoad uses doLoadMany')
 open(p,'w',encoding='utf-8').write(s)
 print('v228 ok')
+import sys, re
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v229 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+# 1) KpmBridge: remove loadStream
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmBridge.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''    fun loadStream(path: String, onLine: (String) -> Unit): Pair<Int, String> =
+        streamCmd((listOf(KPATCH, "kpm", "load", "'$path'")).joinToString(" "), onLine)
+''','','remove loadStream')
+open(p,'w',encoding='utf-8').write(s)
+
+# 2) KpmFlashUi: remove embed field & load title branch
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmFlashUi.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''data class KpmFlashRun(
+    val embed: Boolean,
+    val names: List<String>,''','''data class KpmFlashRun(
+    val names: List<String>,''','KpmFlashRun remove embed field')
+s=must(s,'''    val top = if (run.embed) {
+        Triple(R.string.kpm_embedding, R.string.kpm_embed_success, R.string.kpm_embed_failed)
+    } else {
+        Triple(R.string.kpm_loading, R.string.kpm_load_success, R.string.kpm_load_failed)
+    }''','''    val top = Triple(R.string.kpm_embedding, R.string.kpm_embed_success, R.string.kpm_embed_failed)''','overlay top embed constant')
+open(p,'w',encoding='utf-8').write(s)
+
+# 3) KpmPage: embed-only startKpmFlash
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+a=s.index('    fun startKpmFlash(')
+b=s.index('    fun clearPending(', a)
+new='''    fun startKpmFlash(uris: List<Uri>, paths: List<String>, names: List<String>) {
+        scope.launch {
+            kpmRun = KpmFlashRun(names, "", FlashingStatus.FLASHING)
+            val sb = StringBuilder()
+            var finished = false
+            fun publish(text: String) {
+                scope.launch {
+                    if (!finished) kpmRun = kpmRun?.copy(output = text)
+                }
+            }
+            var failTitleRes: Int? = null
+            var failFatal = false
+            val result = withContext(Dispatchers.IO) {
+                var bad = false
+                var finalText = ""
+                var failStage: String? = null
+                var failDetail = ""
+                val r = try {
+                    KpmEmbed.embedMultiple(
+                        context,
+                        uris,
+                        onStep = { msg ->
+                            sb.append(msg).append("\\n")
+                            publish(sb.toString().trim())
+                        },
+                        onFail = { stage, detail ->
+                            failStage = stage
+                            failDetail = detail
+                        },
+                    )
+                } catch (t: Throwable) {
+                    failStage = "exception"
+                    failDetail = t.message ?: t.toString()
+                    ""
+                }
+                finalText = if (r.isNotBlank()) r.trim() else sb.toString().trim()
+                if (failStage != null || finalText.contains("失败")) {
+                    bad = true
+                    failTitleRes = when (failStage) {
+                        "tools" -> R.string.kpm_flash_failed_embed_tools
+                        "read" -> R.string.kpm_flash_failed_embed_read
+                        "copy" -> R.string.kpm_flash_failed_embed_copy
+                        "unpack" -> R.string.kpm_flash_failed_embed_unpack
+                        "patch" -> R.string.kpm_flash_failed_embed_patch
+                        "write" -> R.string.kpm_flash_failed_embed_write
+                        else -> null
+                    }
+                    if (failTitleRes == null) {
+                        failFatal = true
+                        failTitleRes = R.string.kpm_flash_failed
+                        val detail = failDetail.trim()
+                        if (detail.isNotEmpty()) {
+                            finalText = if (finalText.isBlank()) detail else finalText + "\\n" + detail
+                        }
+                    }
+                }
+                paths.forEach { runCatching { File(it).delete() } }
+                finalText to bad
+            }
+            finished = true
+            kpmRun = kpmRun?.copy(
+                output = result.first,
+                status = if (result.second) FlashingStatus.FAILED else FlashingStatus.SUCCESS,
+                failTitleRes = failTitleRes,
+                failFatal = failFatal,
+            )
+            refresh++
+        }
+    }
+
+'''
+s=s[:a]+new+s[b:]
+s=must(s,'if (us.isNotEmpty()) startKpmFlash(true, us, ps, names)','if (us.isNotEmpty()) startKpmFlash(us, ps, names)','onEmbed call')
+open(p,'w',encoding='utf-8').write(s)
+
+# 4) remove unused strings in zh/en
+def drop_string(path, names):
+    txt=open(path,encoding='utf-8').read()
+    for n in names:
+        pat=re.compile(r'\n?\s*<string name="'+re.escape(n)+r'">.*?</string>')
+        txt, cnt = pat.subn('', txt, count=1)
+        if cnt != 1:
+            sys.exit('v229 miss drop string '+n)
+    open(path,'w',encoding='utf-8').write(txt)
+drop=['kpm_loading','kpm_load_success','kpm_load_failed','kpm_flash_failed_load','kpm_flash_failed_load_missing','kpm_flash_failed_load_invalid']
+drop_string('common/src/main/res/values-zh-rCN/strings.xml', drop)
+drop_string('common/src/main/res/values/strings.xml', drop)
+print('v229 ok')
