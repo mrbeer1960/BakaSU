@@ -48836,3 +48836,38 @@ add_strings_after(en,'kpm_flash_failed',[
  ('kpm_flash_failed_embed_write','Kernel module (embed failed: write)'),
 ])
 print('v221 part5 ok')
+import sys, re
+def set_string(path, name, value):
+    txt=open(path,encoding='utf-8').read()
+    pat=re.compile(r'<string name="'+re.escape(name)+r'">.*?</string>')
+    if not pat.search(txt):
+        sys.exit('v222 miss string: '+name)
+    txt=pat.sub(lambda m: '<string name="'+name+'">'+value+'</string>', txt, count=1)
+    open(path,'w',encoding='utf-8').write(txt)
+zh='common/src/main/res/values-zh-rCN/strings.xml'
+zm={
+ 'kpm_flash_failed_load':'内核模块',
+ 'kpm_flash_failed_load_missing':'内核模块（找不到文件）',
+ 'kpm_flash_failed_load_invalid':'内核模块（模块无效）',
+ 'kpm_flash_failed_embed_tools':'内核模块（工具释放失败）',
+ 'kpm_flash_failed_embed_read':'内核模块（读取模块失败）',
+ 'kpm_flash_failed_embed_copy':'内核模块（复制模块失败）',
+ 'kpm_flash_failed_embed_unpack':'内核模块（解包失败）',
+ 'kpm_flash_failed_embed_patch':'内核模块（打补丁失败）',
+ 'kpm_flash_failed_embed_write':'内核模块（写入失败）',
+}
+for k,v in zm.items(): set_string(zh,k,v)
+en='common/src/main/res/values/strings.xml'
+em={
+ 'kpm_flash_failed_load':'Kernel module',
+ 'kpm_flash_failed_load_missing':'Kernel module (file not found)',
+ 'kpm_flash_failed_load_invalid':'Kernel module (invalid module)',
+ 'kpm_flash_failed_embed_tools':'Kernel module (tools extract failed)',
+ 'kpm_flash_failed_embed_read':'Kernel module (read module failed)',
+ 'kpm_flash_failed_embed_copy':'Kernel module (copy failed)',
+ 'kpm_flash_failed_embed_unpack':'Kernel module (unpack failed)',
+ 'kpm_flash_failed_embed_patch':'Kernel module (patch failed)',
+ 'kpm_flash_failed_embed_write':'Kernel module (write failed)',
+}
+for k,v in em.items(): set_string(en,k,v)
+print('v222 ok')
