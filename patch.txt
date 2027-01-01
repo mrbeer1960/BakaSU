@@ -49041,3 +49041,31 @@ s=open(p,encoding='utf-8').read()
 s=must(s,'''    val log = "$installingLine\\n\\n" + BAKASU_BANNER + "\\n" + run.output''','''    val log = "$installingLine\\n\\n" + BAKASU_BANNER + "\\n" + if (run.output.isEmpty()) run.output else run.output + "\\n"''','kpm trailing newline')
 open(p,'w',encoding='utf-8').write(s)
 print('v224 ok')
+import sys, os
+def vector(color, glyphs):
+    body = '\n'.join(f'    <path\n        android:fillColor="#FFFFFFFF"\n        android:pathData="{g}" />' for g in glyphs)
+    return f'''<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="{color}"
+        android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2z" />
+{body}
+</vector>
+'''
+circle_ok = "M10,17L5,12l1.41,-1.41L10,14.17l7.59,-7.59L19,8l-9,9z"
+err_glyphs = ["M13,17h-2v-2h2v2z", "M13,13h-2V7h2v6z"]
+cancel_glyph = "M17,15.59L15.59,17 12,13.41 8.41,17 7,15.59 10.59,12 7,8.41 8.41,7 12,10.59 15.59,7 17,8.41 13.41,12 17,15.59z"
+# remove wrongly placed files in mobile res
+for n in ['ic_completion_success.xml','ic_completion_warning.xml','ic_completion_fatal.xml']:
+    mp='mobile/src/main/res/drawable/'+n
+    if os.path.exists(mp): os.remove(mp)
+base='common/src/main/res/drawable/'
+os.makedirs(base, exist_ok=True)
+open(base+'ic_completion_success.xml','w',encoding='utf-8').write(vector('#FF4CAF50',[circle_ok]))
+open(base+'ic_completion_warning.xml','w',encoding='utf-8').write(vector('#FFFFC107',err_glyphs))
+open(base+'ic_completion_fatal.xml','w',encoding='utf-8').write(vector('#FFF44336',[cancel_glyph]))
+print('v225 ok')
