@@ -49519,3 +49519,19 @@ new_patch_fn='''    /** 只修补内核（更新 KPatch-Next/kpimg），保留�
 s=s[:a]+new_patch_fn
 open(p,'w',encoding='utf-8').write(s)
 print('v230 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v231 miss: ' + tag)
+    return s.replace(old, new, 1)
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''                toast(
+                    when {
+                        newly == 0 -> "模块已加载"
+                        paths.size > 1 -> "已加载 $newly 个模块"
+                        else -> "加载成功"
+                    },
+                )''','''                toast(if (newly == 0) "模块已加载" else "加载成功${newly}个")''','load success count toast')
+open(p,'w',encoding='utf-8').write(s)
+print('v231 ok')
