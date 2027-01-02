@@ -49653,3 +49653,212 @@ s=must(s,'''            val paths = mutableListOf<String>()
             pendingModuleName = if (uris.size == 1) infos.firstOrNull()?.name.orEmpty() else ""''','stageMany single kptools call')
 open(p,'w',encoding='utf-8').write(s)
 print('v232 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v233 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmBridge.kt'
+s=open(p,encoding='utf-8').read()
+old='''    fun load(path: String): String {
+        val (rc, text) = kpm("load", "'$path'")
+        if (rc == 0) return text
+        val signed = if (rc > 127) rc - 256 else rc
+        if (signed == -17 || rc == 17 || rc == 239 ||
+            text.contains("already", true) || text.contains("EEXIST")
+        ) {
+            // 同模块已加载：先卸载旧的，再重新加载覆盖
+            val name = moduleName(path).orEmpty()
+            if (name.isNotBlank()) {
+                kpm("unload", name)
+                val (rc2, text2) = kpm("load", "'$path'")
+                if (rc2 == 0) return text2
+                return if (text2.isBlank()) "失败(code=$rc2)" else "失败(code=$rc2)：$text2"
+            }
+            return "已加载"
+        }
+        return if (text.isBlank()) "失败(code=$rc)" else "失败(code=$rc)：$text"
+    }'''
+new='''    fun load(path: String): String {
+        val name = moduleName(path).orEmpty()
+        val loaded = kpm("list").second.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val already = name.isNotBlank() && loaded.contains(name)
+        if (already) kpm("unload", name)
+        val (rc, text) = kpm("load", "'$path'")
+        if (rc == 0) return text
+        val signed = if (rc > 127) rc - 256 else rc
+        val existsErr = signed == -17 || signed == -1 || rc == 17 || rc == 239 || rc == 255 ||
+            text.contains("already", true) || text.contains("EEXIST")
+        if (!already && name.isNotBlank() && existsErr) {
+            kpm("unload", name)
+            val (rc2, text2) = kpm("load", "'$path'")
+            if (rc2 == 0) return text2
+            return if (text2.isBlank()) "失败(code=$rc2)" else "失败(code=$rc2)：$text2"
+        }
+        return if (text.isBlank()) "失败(code=$rc)" else "失败(code=$rc)：$text"
+    }'''
+s=must(s,old,new,'load precheck overwrite')
+open(p,'w',encoding='utf-8').write(s)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+old='''        Column(Modifier.padding(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = module.name,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+
+                    Spacer(Modifier.height(2.dp))
+
+                    Text(
+                        text = "版本: " + module.version.ifBlank { "-" },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+
+                    Text(
+                        text = "作者: " + module.author.ifBlank { "-" },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+
+                    Text(
+                        text = "参数: " + module.args.ifBlank { "(null)" },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+
+                if (module.embedded || module.loaded) {
+                    Text(
+                        text = if (module.embedded) "已嵌入" else "已加载",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+
+            if (module.description.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    text = module.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = onControl,
+                    enabled = module.loaded,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Filled.Settings, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("控制")
+                }
+
+                Button(
+                    onClick = onUnload,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Icon(Icons.Filled.Delete, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("卸载")
+                }
+            }
+        }'''
+new='''        Column(Modifier.padding(12.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = module.name,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+
+                    Text(
+                        text = "版本: " + module.version.ifBlank { "-" },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+
+                    Text(
+                        text = "作者: " + module.author.ifBlank { "-" },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+
+                    Text(
+                        text = "参数: " + module.args.ifBlank { "(null)" },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
+                if (module.embedded || module.loaded) {
+                    Text(
+                        text = if (module.embedded) "已嵌入" else "已加载",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
+
+            if (module.description.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+
+                Text(
+                    text = module.description,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = onControl,
+                    enabled = module.loaded,
+                    modifier = Modifier.weight(1f).height(36.dp),
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Icon(Icons.Filled.Settings, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("控制", style = MaterialTheme.typography.labelMedium)
+                }
+
+                Button(
+                    onClick = onUnload,
+                    modifier = Modifier.weight(1f).height(36.dp),
+                    contentPadding = PaddingValues(0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Icon(Icons.Filled.Delete, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("卸载", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }'''
+s=must(s,old,new,'KpmModuleItem compact')
+open(p,'w',encoding='utf-8').write(s)
+print('v233 ok')
