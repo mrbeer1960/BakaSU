@@ -50452,3 +50452,22 @@ s=must(s,'''                } catch (t: Throwable) {
             busy = false''','doPatchKernel pair result')
 open(p,'w',encoding='utf-8').write(s)
 print('v239 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v240 miss: ' + tag)
+    return s.replace(old, new, 1)
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmBridge.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'return "读取 APK 内 $name 失败：${t.message}"','return "无法读取 APK 内 $name：${t.message}"','read apk no 失败')
+s=must(s,'if (code != 0) return "释放 $name 失败：$out"','if (code != 0) return "无法释放 $name：$out"','release no 失败')
+open(p,'w',encoding='utf-8').write(s)
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''                } catch (t: Throwable) {
+                    false to "失败: ${t.message}"
+                }''','''                } catch (t: Throwable) {
+                    false to (t.message ?: "未知错误")
+                }''','patch catch no 失败')
+open(p,'w',encoding='utf-8').write(s)
+print('v240 ok')
