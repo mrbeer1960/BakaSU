@@ -50334,3 +50334,32 @@ new='''    if (showOutput) {
 s=must(s,old,new,'new output dialog UI')
 open(p,'w',encoding='utf-8').write(s)
 print('v237 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v238 miss: ' + tag)
+    return s.replace(old, new, 1)
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+old='''                            if (!atBottom && outputScroll.maxValue > 0) {
+                                TextButton(
+                                    onClick = {
+                                        scope.launch { outputScroll.scrollTo(outputScroll.maxValue) }
+                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(8.dp),
+                                    colors = ButtonDefaults.textButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    shape = RoundedCornerShape(999.dp),
+                                ) {
+                                    Text("回到底部 ↓", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+'''
+s=must(s,old,'','remove jump bottom')
+open(p,'w',encoding='utf-8').write(s)
+print('v238 ok')
