@@ -49924,3 +49924,64 @@ s=must(s,'''            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(
 ''','','remove busy progress bar')
 open(p,'w',encoding='utf-8').write(s)
 print('v234 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v235 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'import androidx.compose.foundation.layout.height\n','import androidx.compose.foundation.layout.height\nimport androidx.compose.foundation.layout.heightIn\n','import heightIn')
+s=must(s,'import androidx.compose.foundation.lazy.rememberLazyListState\n','import androidx.compose.foundation.lazy.rememberLazyListState\nimport androidx.compose.foundation.rememberScrollState\n','import rememberScrollState')
+s=must(s,'import androidx.compose.foundation.shape.RoundedCornerShape\n','import androidx.compose.foundation.shape.RoundedCornerShape\nimport androidx.compose.foundation.verticalScroll\n','import verticalScroll')
+s=must(s,'import androidx.compose.runtime.LaunchedEffect\n','import androidx.compose.runtime.LaunchedEffect\nimport androidx.compose.runtime.withFrameNanos\n','import withFrameNanos')
+s=must(s,'''    var showOutput by remember { mutableStateOf(false) }''','''    var showOutput by remember { mutableStateOf(false) }
+    val outputScroll = rememberScrollState()''','outputScroll state')
+old='''    if (showOutput) {
+        AlertDialog(
+            onDismissRequest = { showOutput = false },
+            title = { Text("输出") },
+            text = {
+                Text(
+                    output.ifBlank { "（无输出）" },
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 18,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showOutput = false }) { Text("关闭") }
+            },
+            shape = MaterialTheme.shapes.extraLarge,
+        )
+    }'''
+new='''    if (showOutput) {
+        LaunchedEffect(output) {
+            withFrameNanos { }
+            outputScroll.scrollTo(outputScroll.maxValue)
+            withFrameNanos { }
+            outputScroll.scrollTo(outputScroll.maxValue)
+        }
+        AlertDialog(
+            onDismissRequest = { showOutput = false },
+            title = { Text("输出") },
+            text = {
+                Text(
+                    output.ifBlank { "（无输出）" },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(outputScroll),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showOutput = false }) { Text("关闭") }
+            },
+            shape = MaterialTheme.shapes.extraLarge,
+        )
+    }'''
+s=must(s,old,new,'output dialog scrollable')
+open(p,'w',encoding='utf-8').write(s)
+print('v235 ok')
