@@ -49366,3 +49366,156 @@ drop=['kpm_loading','kpm_load_success','kpm_load_failed','kpm_flash_failed_load'
 drop_string('common/src/main/res/values-zh-rCN/strings.xml', drop)
 drop_string('common/src/main/res/values/strings.xml', drop)
 print('v229 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v230 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+# 1) duplicate load: treat -EEXIST (exit code 239 / -17 / 17) as already loaded; fix empty text colon
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmBridge.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''    fun load(path: String): String {
+        val (rc, text) = kpm("load", "'$path'")
+        return if (rc == 0) text else "失败(code=$rc)：$text"
+    }''','''    fun load(path: String): String {
+        val (rc, text) = kpm("load", "'$path'")
+        if (rc == 0) return text
+        val signed = if (rc > 127) rc - 256 else rc
+        if (signed == -17 || rc == 17 || rc == 239 ||
+            text.contains("already", true) || text.contains("EEXIST")
+        ) {
+            return "已加载"
+        }
+        return if (text.isBlank()) "失败(code=$rc)" else "失败(code=$rc)：$text"
+    }''','load EEXIST')
+s=must(s,'''    fun nums(): Int = kpm("num").second.trim().toIntOrNull() ?: 0
+
+''','','remove nums')
+s=must(s,'''    fun info(context: Context, name: String): String = kpm("info", name).second
+
+''','','remove info')
+open(p,'w',encoding='utf-8').write(s)
+
+# 2) KpmPage: doLoadMany duplicate toast + doPatchKernel streaming log dialog + card full width + remove doEmbed
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''            val text = outs.joinToString("\\n")
+            val bad = text.contains("失败") || text.contains("Error", true) || text.contains("rror", true)
+            if (bad) {
+                output = text.ifBlank { "加载失败" }
+                showOutput = true
+            } else {
+                toast(if (paths.size > 1) "已加载 ${paths.size} 个模块" else "加载成功")
+            }''','''            val text = outs.joinToString("\\n")
+            val bad = text.contains("失败") || text.contains("Error", true) || text.contains("rror", true)
+            if (bad) {
+                output = text.ifBlank { "加载失败" }
+                showOutput = true
+            } else {
+                val newly = outs.count { it != "已加载" }
+                toast(
+                    when {
+                        newly == 0 -> "模块已加载"
+                        paths.size > 1 -> "已加载 $newly 个模块"
+                        else -> "加载成功"
+                    },
+                )
+            }''','doLoadMany toast')
+old_patch='''    fun doPatchKernel() {
+        scope.launch {
+            busy = true
+            val r = withContext(Dispatchers.IO) {
+                try {
+                    KpmEmbed.patchKernel(context)
+                } catch (t: Throwable) {
+                    "失败: ${t.message}"
+                }
+            }
+            busy = false
+            refresh++
+            report(r, "修补内核完成，重启后生效")
+        }
+    }'''
+new_patch='''    fun doPatchKernel() {
+        scope.launch {
+            busy = true
+            val sb = StringBuilder()
+            var finished = false
+            fun publishPatch() {
+                val t = sb.toString().trim()
+                scope.launch { if (!finished) output = t }
+            }
+            output = ""
+            showOutput = true
+            val r = withContext(Dispatchers.IO) {
+                try {
+                    KpmEmbed.patchKernel(context) { line ->
+                        sb.append(line).append("\\n")
+                        publishPatch()
+                    }
+                } catch (t: Throwable) {
+                    "失败: ${t.message}"
+                }
+            }
+            finished = true
+            output = if (r.isNotBlank()) r.trim() else sb.toString().trim()
+            showOutput = true
+            busy = false
+        }
+    }'''
+s=must(s,old_patch,new_patch,'doPatchKernel log dialog')
+a=s.index('    fun doEmbed(')
+b=s.index('    fun doLoadMany(', a)
+s=s[:a]+s[b:]
+s=must(s,'''    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {''','''    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {''','KpmModuleItem fillMaxWidth')
+open(p,'w',encoding='utf-8').write(s)
+
+# 3) KpmEmbed: patchKernel streaming raw output; remove unused embed() and repatch()
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmEmbed.kt'
+s=open(p,encoding='utf-8').read()
+a=s.index('    fun embed(context: Context, moduleUri: Uri')
+b=s.index('    /** 从 boot 里移除指定嵌入模块', a)
+s=s[:a]+s[b:]
+a=s.index('    /** 只修补内核')
+new_patch_fn='''    /** 只修补内核（更新 KPatch-Next/kpimg），保留已有嵌入的 KPM，不新增/不删除 */
+    fun patchKernel(context: Context, onStep: (String) -> Unit = {}): String {
+        val log = StringBuilder()
+        fun step(msg: String) {
+            log.append(msg).append('\\n')
+            onStep(msg)
+        }
+
+        KpmBridge.ensureTools(context, listOf("kptools", "kpimg", "magiskboot"))?.let { return it }
+
+        val slot = sh("getprop ro.boot.slot_suffix").second.trim().ifBlank { "_a" }
+        val dev = "/dev/block/by-name/boot$slot"
+        step("目标分区：$dev")
+
+        val front = freshDdUnpack(dev) { step(it) }
+        if (front.first != 0) return log.toString() + "失败：读取/解包：${front.second.take(400)}"
+
+        val existing = existingKpmExtras()
+        val keepArgs = existing.joinToString(" ") { "-E ${quoteName(it.first)}" }
+        val r = KpmBridge.streamCmd("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepArgs -o kernel.new 2>&1") { step(it) }
+        if (r.first != 0 || !exists("$WORK/kernel.new")) {
+            return log.toString() + "失败：打补丁：${r.second.takeLast(600)}"
+        }
+
+        val tail = finishWrite(dev) { step(it) }
+        if (tail.first != 0) return log.toString() + "失败：重打包/写入：${tail.second.take(400)}"
+
+        return log.toString()
+    }
+}
+'''
+s=s[:a]+new_patch_fn
+open(p,'w',encoding='utf-8').write(s)
+print('v230 ok')
