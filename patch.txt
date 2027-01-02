@@ -49985,3 +49985,73 @@ new='''    if (showOutput) {
 s=must(s,old,new,'output dialog scrollable')
 open(p,'w',encoding='utf-8').write(s)
 print('v235 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v236 miss: ' + tag)
+    return s.replace(old, new, 1)
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'import androidx.compose.ui.unit.dp\n','import androidx.compose.ui.unit.dp\nimport androidx.compose.ui.window.Dialog\nimport androidx.compose.ui.window.DialogProperties\n','import Dialog')
+old='''    if (showOutput) {
+        LaunchedEffect(output) {
+            withFrameNanos { }
+            outputScroll.scrollTo(outputScroll.maxValue)
+            withFrameNanos { }
+            outputScroll.scrollTo(outputScroll.maxValue)
+        }
+        AlertDialog(
+            onDismissRequest = { showOutput = false },
+            title = { Text("输出") },
+            text = {
+                Text(
+                    output.ifBlank { "（无输出）" },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(outputScroll),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showOutput = false }) { Text("关闭") }
+            },
+            shape = MaterialTheme.shapes.extraLarge,
+        )
+    }'''
+new='''    if (showOutput) {
+        Dialog(
+            onDismissRequest = { showOutput = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                        Text("输出", style = MaterialTheme.typography.headlineSmall)
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            output.ifBlank { "（无输出）" },
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { showOutput = false }) { Text("关闭") }
+                        }
+                    }
+                }
+            }
+        }
+    }'''
+s=must(s,old,new,'bigger output dialog')
+open(p,'w',encoding='utf-8').write(s)
+print('v236 ok')
