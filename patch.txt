@@ -49535,3 +49535,121 @@ s=must(s,'''                toast(
                 )''','''                toast(if (newly == 0) "模块已加载" else "加载成功${newly}个")''','load success count toast')
 open(p,'w',encoding='utf-8').write(s)
 print('v231 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v232 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmBridge.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''    fun load(path: String): String {
+        val (rc, text) = kpm("load", "'$path'")
+        if (rc == 0) return text
+        val signed = if (rc > 127) rc - 256 else rc
+        if (signed == -17 || rc == 17 || rc == 239 ||
+            text.contains("already", true) || text.contains("EEXIST")
+        ) {
+            return "已加载"
+        }
+        return if (text.isBlank()) "失败(code=$rc)" else "失败(code=$rc)：$text"
+    }''','''    fun load(path: String): String {
+        val (rc, text) = kpm("load", "'$path'")
+        if (rc == 0) return text
+        val signed = if (rc > 127) rc - 256 else rc
+        if (signed == -17 || rc == 17 || rc == 239 ||
+            text.contains("already", true) || text.contains("EEXIST")
+        ) {
+            // 同模块已加载：先卸载旧的，再重新加载覆盖
+            val name = moduleName(path).orEmpty()
+            if (name.isNotBlank()) {
+                kpm("unload", name)
+                val (rc2, text2) = kpm("load", "'$path'")
+                if (rc2 == 0) return text2
+                return if (text2.isBlank()) "失败(code=$rc2)" else "失败(code=$rc2)：$text2"
+            }
+            return "已加载"
+        }
+        return if (text.isBlank()) "失败(code=$rc)" else "失败(code=$rc)：$text"
+    }''','load overwrite')
+s=must(s,'''    @Volatile
+    private var streamRunner: ((String, (String) -> Unit, (String) -> Unit) -> Int)? = null''','''    @Volatile
+    private var streamRunner: ((String, (String) -> Unit, (String) -> Unit) -> Int)? = null
+
+    private val verifiedToolSets: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()''','verifiedToolSets field')
+s=must(s,'''        val allReleased = assets.all { prefs.getInt("released_$it", -1) == BuildConfig.VERSION_CODE }
+        if (allReleased) {
+            val check = assets.joinToString(" && ") { "[ -x '/data/adb/ksu/bin/$it' ]" } +
+                " && echo kpmtools-ok"
+            if (sh(check).second.contains("kpmtools-ok")) return null
+        }''','''        val allReleased = assets.all { prefs.getInt("released_$it", -1) == BuildConfig.VERSION_CODE }
+        val setKey = assets.sorted().joinToString(",") + "@" + BuildConfig.VERSION_CODE
+        if (allReleased) {
+            if (verifiedToolSets.contains(setKey)) return null
+            val check = assets.joinToString(" && ") { "[ -x '/data/adb/ksu/bin/$it' ]" } +
+                " && echo kpmtools-ok"
+            if (sh(check).second.contains("kpmtools-ok")) {
+                verifiedToolSets.add(setKey)
+                return null
+            }
+        }''','ensureTools cache hit')
+s=must(s,'''            prefs.edit().putInt("released_$name", BuildConfig.VERSION_CODE).apply()
+        }
+        return null''','''            prefs.edit().putInt("released_$name", BuildConfig.VERSION_CODE).apply()
+        }
+        verifiedToolSets.add(setKey)
+        return null''','ensureTools cache add')
+open(p,'w',encoding='utf-8').write(s)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''            val paths = mutableListOf<String>()
+            var firstModule = ""
+            for ((i, uri) in uris.withIndex()) {
+                val tmp = withContext(Dispatchers.IO) { copyToCache(context, uri) }
+                if (tmp == null) {
+                    paths.forEach { File(it).delete() }
+                    output = "读取第 ${i + 1} 个文件失败"
+                    showOutput = true
+                    busy = false
+                    return@launch
+                }
+                paths.add(tmp.absolutePath)
+                if (i == 0) {
+                    firstModule =
+                        withContext(Dispatchers.IO) { KpmBridge.moduleName(tmp.absolutePath) }.orEmpty()
+                }
+            }
+            pendingUris = uris
+            pendingPaths = paths
+            pendingFileName = if (uris.size == 1) {
+                displayName(context, uris[0]).ifBlank { File(paths[0]).name }
+            } else {
+                "${uris.size} 个模块"
+            }
+            pendingModuleName = if (uris.size == 1) firstModule else ""
+            pendingInfos = paths.map { p -> withContext(Dispatchers.IO) { KpmBridge.fileInfo(p) } }''','''            val paths = mutableListOf<String>()
+            val infos = ArrayList<KpmFileInfo>()
+            for ((i, uri) in uris.withIndex()) {
+                val tmp = withContext(Dispatchers.IO) { copyToCache(context, uri) }
+                if (tmp == null) {
+                    paths.forEach { File(it).delete() }
+                    output = "读取第 ${i + 1} 个文件失败"
+                    showOutput = true
+                    busy = false
+                    return@launch
+                }
+                paths.add(tmp.absolutePath)
+                infos.add(withContext(Dispatchers.IO) { KpmBridge.fileInfo(tmp.absolutePath) })
+            }
+            pendingUris = uris
+            pendingPaths = paths
+            pendingFileName = if (uris.size == 1) {
+                displayName(context, uris[0]).ifBlank { File(paths[0]).name }
+            } else {
+                "${uris.size} 个模块"
+            }
+            pendingInfos = infos
+            pendingModuleName = if (uris.size == 1) infos.firstOrNull()?.name.orEmpty() else ""''','stageMany single kptools call')
+open(p,'w',encoding='utf-8').write(s)
+print('v232 ok')
