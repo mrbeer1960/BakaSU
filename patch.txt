@@ -50055,3 +50055,282 @@ new='''    if (showOutput) {
 s=must(s,old,new,'bigger output dialog')
 open(p,'w',encoding='utf-8').write(s)
 print('v236 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v237 miss: ' + tag)
+    return s.replace(old, new, 1)
+
+# 1) KpmEmbed.patchKernel: remove result tail lines (success/fail) because dialog header shows status
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmEmbed.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''        KpmBridge.ensureTools(context, listOf("kptools", "kpimg", "magiskboot"))?.let {
+            return "$it\\n失败，请查看日志"
+        }''','''        KpmBridge.ensureTools(context, listOf("kptools", "kpimg", "magiskboot"))?.let { return it }''','tools no tail')
+s=must(s,'return log.toString() + "失败：读取/解包：${front.second.take(400)}\\n失败，请查看日志"','return log.toString() + "失败：读取/解包：${front.second.take(400)}"','unpack no tail')
+s=must(s,'return log.toString() + "失败：打补丁：${r.second.takeLast(600)}\\n失败，请查看日志"','return log.toString() + "失败：打补丁：${r.second.takeLast(600)}"','patch no tail')
+s=must(s,'return log.toString() + "失败：重打包/写入：${tail.second.take(400)}\\n失败，请查看日志"','return log.toString() + "失败：重打包/写入：${tail.second.take(400)}"','write no tail')
+s=must(s,'        return log.toString() + "成功，重启后生效"','        return log.toString()','success no tail')
+open(p,'w',encoding='utf-8').write(s)
+
+# 2) KpmPage UI
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+# imports
+s=must(s,'import android.content.Context\n','import android.content.Context\nimport android.widget.Toast\n','import Toast')
+s=must(s,'import androidx.compose.foundation.layout.Arrangement\n','import androidx.compose.foundation.Canvas\nimport androidx.compose.foundation.background\nimport androidx.compose.foundation.layout.Arrangement\n','imports Canvas/background')
+s=must(s,'import androidx.compose.foundation.layout.fillMaxSize\n','import androidx.compose.foundation.layout.fillMaxHeight\nimport androidx.compose.foundation.layout.fillMaxSize\n','import fillMaxHeight')
+s=must(s,'import androidx.compose.foundation.shape.RoundedCornerShape\n','import androidx.compose.foundation.shape.RoundedCornerShape\nimport androidx.compose.foundation.verticalScroll\n','import verticalScroll')
+# remove duplicate verticalScroll if already exists
+if s.count('import androidx.compose.foundation.verticalScroll\n') > 1:
+    idx=s.index('import androidx.compose.foundation.verticalScroll\n')
+    s=s[:idx]+s[idx+len('import androidx.compose.foundation.verticalScroll\n'):]
+s=must(s,'import androidx.compose.material3.CardDefaults\n','import androidx.compose.material3.CardDefaults\nimport androidx.compose.material3.CircularProgressIndicator\nimport androidx.compose.material3.HorizontalDivider\n','imports material')
+s=must(s,'import androidx.compose.runtime.Composable\n','import androidx.compose.runtime.Composable\nimport androidx.compose.runtime.derivedStateOf\nimport androidx.compose.runtime.mutableIntStateOf\n','imports runtime')
+s=must(s,'import androidx.compose.ui.graphics.Color\n','import androidx.compose.ui.draw.clip\nimport androidx.compose.ui.geometry.CornerRadius\nimport androidx.compose.ui.geometry.Offset\nimport androidx.compose.ui.geometry.Size\nimport androidx.compose.ui.graphics.Color\n','imports geometry')
+s=must(s,'import androidx.compose.ui.platform.LocalContext\n','import androidx.compose.ui.platform.LocalClipboardManager\nimport androidx.compose.ui.platform.LocalContext\nimport androidx.compose.ui.text.AnnotatedString\nimport androidx.compose.ui.text.font.FontFamily\n','imports clipboard/font')
+s=must(s,'import androidx.compose.ui.unit.Dp\n','import androidx.compose.ui.layout.onSizeChanged\nimport androidx.compose.ui.unit.Dp\n','import onSizeChanged')
+# state
+s=must(s,'''    val outputScroll = rememberScrollState()''','''    val outputScroll = rememberScrollState()
+    var outputStatus by remember { mutableStateOf("ok") }''','outputStatus state')
+# report(): mark fail
+s=must(s,'''        if (bad) {
+            output = t.ifBlank { "（无输出）" }
+            showOutput = true
+        } else {
+            toast(okText)
+        }''','''        if (bad) {
+            output = t.ifBlank { "（无输出）" }
+            outputStatus = "fail"
+            showOutput = true
+        } else {
+            toast(okText)
+        }''','report status')
+# stageMany error
+s=must(s,'''                    output = "读取第 ${i + 1} 个文件失败"
+                    showOutput = true''','''                    output = "读取第 ${i + 1} 个文件失败"
+                    outputStatus = "fail"
+                    showOutput = true''','stageMany status')
+# doLoadMany failure
+s=must(s,'''            if (bad) {
+                output = text.ifBlank { "加载失败" }
+                showOutput = true''','''            if (bad) {
+                output = text.ifBlank { "加载失败" }
+                outputStatus = "fail"
+                showOutput = true''','doLoadMany status')
+# doPatchKernel start running, finish status
+s=must(s,'''            output = ""
+            showOutput = true''','''            output = ""
+            outputStatus = "running"
+            showOutput = true''','patch running')
+s=must(s,'''            finished = true
+            output = if (r.isNotBlank()) r.trim() else sb.toString().trim()
+            showOutput = true
+            busy = false''','''            finished = true
+            val finalText = if (r.isNotBlank()) r.trim() else sb.toString().trim()
+            output = finalText
+            outputStatus = if (finalText.contains("失败") || finalText.contains("Error", true) || finalText.contains("rror", true)) "fail" else "ok"
+            showOutput = true
+            busy = false''','patch finish status')
+# control result status
+s=must(s,'''                        output = withContext(Dispatchers.IO) { KpmBridge.control(target, controlArgs) }
+                        showOutput = true''','''                        output = withContext(Dispatchers.IO) { KpmBridge.control(target, controlArgs) }
+                        outputStatus = if (output.contains("error", true) || output.contains("失败")) "fail" else "ok"
+                        showOutput = true''','control status')
+# replace showOutput dialog
+old='''    if (showOutput) {
+        Dialog(
+            onDismissRequest = { showOutput = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                        Text("输出", style = MaterialTheme.typography.headlineSmall)
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            output.ifBlank { "（无输出）" },
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { showOutput = false }) { Text("关闭") }
+                        }
+                    }
+                }
+            }
+        }
+    }'''
+new='''    if (showOutput) {
+        val clipboard = LocalClipboardManager.current
+        val atBottom by remember {
+            derivedStateOf { outputScroll.maxValue == 0 || outputScroll.value >= outputScroll.maxValue - 8 }
+        }
+        var viewportHeight by remember { mutableIntStateOf(0) }
+        LaunchedEffect(output, showOutput) {
+            if (!showOutput) return@LaunchedEffect
+            withFrameNanos { }
+            if (atBottom) outputScroll.scrollTo(outputScroll.maxValue)
+            withFrameNanos { }
+            if (atBottom) outputScroll.scrollTo(outputScroll.maxValue)
+        }
+        Dialog(
+            onDismissRequest = { showOutput = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("输出", style = MaterialTheme.typography.headlineSmall)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                when (outputStatus) {
+                                    "running" -> {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            "进行中",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    "fail" -> {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_completion_fatal),
+                                            contentDescription = null,
+                                            tint = Color.Unspecified,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            "失败",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Color(0xFFF44336),
+                                        )
+                                    }
+                                    else -> {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_completion_success),
+                                            contentDescription = null,
+                                            tint = Color.Unspecified,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            "成功",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Color(0xFF4CAF50),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(top = 10.dp),
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 500.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .onSizeChanged { viewportHeight = it.height },
+                        ) {
+                            Text(
+                                output.ifBlank { "（无输出）" },
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 500.dp)
+                                    .verticalScroll(outputScroll)
+                                    .padding(start = 12.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+                            )
+                            Canvas(
+                                Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .fillMaxHeight()
+                                    .padding(vertical = 6.dp)
+                                    .width(4.dp),
+                            ) {
+                                val vh = size.height
+                                val contentH = vh + outputScroll.maxValue
+                                if (outputScroll.maxValue > 0 && contentH > vh) {
+                                    val thumb = (vh * vh / contentH).coerceAtLeast(24.dp.toPx()).coerceAtMost(vh)
+                                    val top = (outputScroll.value.toFloat() / outputScroll.maxValue) * (vh - thumb)
+                                    drawRoundRect(
+                                        color = Color(0x99C8D2E1),
+                                        topLeft = Offset(0f, top),
+                                        size = Size(size.width, thumb),
+                                        cornerRadius = CornerRadius(size.width / 2f),
+                                    )
+                                }
+                            }
+                            if (!atBottom && outputScroll.maxValue > 0) {
+                                TextButton(
+                                    onClick = {
+                                        scope.launch { outputScroll.scrollTo(outputScroll.maxValue) }
+                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(8.dp),
+                                    colors = ButtonDefaults.textButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    shape = RoundedCornerShape(999.dp),
+                                ) {
+                                    Text("回到底部 ↓", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(onClick = {
+                                clipboard.setText(AnnotatedString(output))
+                                Toast.makeText(context, "已复制日志", Toast.LENGTH_SHORT).show()
+                            }) { Text("复制日志") }
+                            Spacer(Modifier.width(4.dp))
+                            Button(onClick = { showOutput = false }) { Text("关闭") }
+                        }
+                    }
+                }
+            }
+        }
+    }'''
+s=must(s,old,new,'new output dialog UI')
+open(p,'w',encoding='utf-8').write(s)
+print('v237 ok')
