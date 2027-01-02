@@ -50363,3 +50363,92 @@ old='''                            if (!atBottom && outputScroll.maxValue > 0) {
 s=must(s,old,'','remove jump bottom')
 open(p,'w',encoding='utf-8').write(s)
 print('v238 ok')
+import sys
+def must(s, old, new, tag):
+    if old not in s:
+        sys.exit('v239 miss: ' + tag)
+    return s.replace(old, new, 1)
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmEmbed.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''    fun patchKernel(context: Context, onStep: (String) -> Unit = {}): String {
+        val log = StringBuilder()
+        fun step(msg: String) {
+            log.append(msg).append('\\n')
+            onStep(msg)
+        }
+
+        KpmBridge.ensureTools(context, listOf("kptools", "kpimg", "magiskboot"))?.let { return it }
+
+        val slot = sh("getprop ro.boot.slot_suffix").second.trim().ifBlank { "_a" }
+        val dev = "/dev/block/by-name/boot$slot"
+        step("目标分区：$dev")
+
+        val front = freshDdUnpack(dev) { step(it) }
+        if (front.first != 0) {
+            return log.toString() + "失败：读取/解包：${front.second.take(400)}"
+        }
+
+        val existing = existingKpmExtras()
+        val keepArgs = existing.joinToString(" ") { "-E ${quoteName(it.first)}" }
+        val r = KpmBridge.streamCmd("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepArgs -o kernel.new 2>&1") { step(it) }
+        if (r.first != 0 || !exists("$WORK/kernel.new")) {
+            return log.toString() + "失败：打补丁：${r.second.takeLast(600)}"
+        }
+
+        val tail = finishWrite(dev) { step(it) }
+        if (tail.first != 0) {
+            return log.toString() + "失败：重打包/写入：${tail.second.take(400)}"
+        }
+
+        return log.toString()
+    }''','''    fun patchKernel(context: Context, onStep: (String) -> Unit = {}): Pair<Boolean, String> {
+        val log = StringBuilder()
+        fun step(msg: String) {
+            log.append(msg).append('\\n')
+            onStep(msg)
+        }
+
+        KpmBridge.ensureTools(context, listOf("kptools", "kpimg", "magiskboot"))?.let { return false to it }
+
+        val slot = sh("getprop ro.boot.slot_suffix").second.trim().ifBlank { "_a" }
+        val dev = "/dev/block/by-name/boot$slot"
+        step("目标分区：$dev")
+
+        val front = freshDdUnpack(dev) { step(it) }
+        if (front.first != 0) return false to log.toString()
+
+        val existing = existingKpmExtras()
+        val keepArgs = existing.joinToString(" ") { "-E ${quoteName(it.first)}" }
+        val r = KpmBridge.streamCmd("cd $WORK && $KTOOLS -p -i kernel -k $KPIMG $keepArgs -o kernel.new 2>&1") { step(it) }
+        if (r.first != 0 || !exists("$WORK/kernel.new")) return false to log.toString()
+
+        val tail = finishWrite(dev) { step(it) }
+        if (tail.first != 0) return false to log.toString()
+
+        return true to log.toString()
+    }''','patchKernel return Pair no tails')
+open(p,'w',encoding='utf-8').write(s)
+
+p='mobile/src/main/java/org/bakasu/bakasu/ui/screen/kpm/KpmPage.kt'
+s=open(p,encoding='utf-8').read()
+s=must(s,'''                } catch (t: Throwable) {
+                    "失败: ${t.message}"
+                }
+            }
+            finished = true
+            val finalText = if (r.isNotBlank()) r.trim() else sb.toString().trim()
+            output = finalText
+            outputStatus = if (finalText.contains("失败") || finalText.contains("Error", true) || finalText.contains("rror", true)) "fail" else "ok"
+            showOutput = true
+            busy = false''','''                } catch (t: Throwable) {
+                    false to "失败: ${t.message}"
+                }
+            }
+            finished = true
+            val finalText = r.second.ifBlank { sb.toString() }.trim()
+            output = finalText
+            outputStatus = if (r.first) "ok" else "fail"
+            showOutput = true
+            busy = false''','doPatchKernel pair result')
+open(p,'w',encoding='utf-8').write(s)
+print('v239 ok')
